@@ -33,7 +33,7 @@ def run_animation(project_root: Path, configuration_name: str, description: str)
     )
     valid_times = preparation["timeline"]["valid_times"]
     print(f"{preparation['animation']['name']}: {len(valid_times)} tiempos de captura, de {valid_times[0]} a {valid_times[-1]} UTC.")
-    print(f"Configuraciones y registro de comprobaciones: {preparation['runtime_directory']}")
+    print(f"Archivos temporales de Met.3D: {preparation['runtime_directory']}")
     if arguments.frame_hour is not None:
         print(f"Se exportará únicamente el PNG del plazo +{arguments.frame_hour:g} h.", flush=True)
         result = render_frame(preparation, arguments.conda, arguments.met3d_environment)

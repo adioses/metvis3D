@@ -7,14 +7,98 @@ import math
 import os
 import shutil
 import re
+import shlex
 import subprocess
+import traceback
+from contextlib import contextmanager
 from pathlib import Path
 from fractions import Fraction
 
-import yaml
 from PIL import Image
 
 XVFB_SERVER_ARGUMENTS = "-screen 0 1920x1080x24 +extension GLX +render -noreset"
+MAX_PROCESS_OUTPUT_BYTES = 8 * 1024 * 1024
+STREAMLINE_ERRORS = (
+    "Cannot load seed point source",
+    "Please add at least one seed point source",
+    "Not all wind components required for the streamline computation could be loaded",
+)
+
+
+def retain_process_output(preparation: dict, output: bytes) -> None:
+    """Conserva los últimos 8 MiB de diagnóstico sin escribir archivos temporales."""
+
+    process_output = preparation.setdefault("process_output", bytearray())
+    process_output.extend(output)
+    if len(process_output) > MAX_PROCESS_OUTPUT_BYTES:
+        del process_output[:-MAX_PROCESS_OUTPUT_BYTES]
+        preparation["output_truncated"] = True
+
+
+@contextmanager
+def animation_error_log(preparation: dict):
+    """Escribe un único diagnóstico ante un fallo y detiene la ejecución."""
+
+    try:
+        yield
+    except Exception as error:
+        error_file = preparation["error_file"]
+        metadata = preparation.get("metadata")
+        if isinstance(error, (RuntimeError, OSError, subprocess.CalledProcessError)):
+            error_description = "Falló la animación"
+        else:
+            error_description = "Ocurrió un error general en la animación"
+        error_file.parent.mkdir(parents=True, exist_ok=True)
+        with error_file.open("w", encoding="utf-8") as log:
+            log.write(f"{error_description}\nEtapa: {preparation['stage']}\n")
+            log.write(f"Configuración: {preparation['animation_file']}\nNetCDF: {preparation['source']}\n")
+            if metadata is not None:
+                log.write(f"Modelo: {metadata['center']}-{metadata['model']}\nCorrida: {metadata['forecast_date']}\n")
+            if "animation" in preparation:
+                log.write(f"Producto: {preparation['animation']['name']}\n")
+            if preparation.get("requested_time") is not None:
+                log.write(f"Tiempo solicitado: {preparation['requested_time']}\n")
+            for command in preparation.get("commands", []):
+                log.write(f"Comando: {shlex.join(command)}\n")
+            log.write("\nError y detalle original:\n")
+            traceback.print_exception(type(error), error, error.__traceback__, file=log)
+            log.write("\nSalida de los procesos:\n")
+            if preparation.get("output_truncated"):
+                log.write("Se descartó el inicio de la salida; se conservan los últimos 8 MiB.\n")
+            log.write(preparation.get("process_output", b"").decode("utf-8", errors="replace"))
+            if isinstance(error, subprocess.CalledProcessError):
+                log.write(f"\nCódigo de salida: {error.returncode}\n")
+                for output in (error.stdout, error.stderr):
+                    if output:
+                        log.write(output if isinstance(output, str) else output.decode("utf-8", errors="replace"))
+        raise RuntimeError(f"{error_description}: {error}\nRevise {error_file}.") from error
+    finally:
+        preparation.pop("process_output", None)
+        preparation.pop("output_truncated", None)
+        preparation.pop("streamline_errors", None)
+        preparation.pop("commands", None)
+
+
+def run_animation_command(preparation: dict, command: list[str], environment: dict[str, str] | None = None) -> None:
+    """Lee continuamente la salida y detecta fallos de circulación antes de descartar texto."""
+
+    preparation.setdefault("commands", []).append(command)
+    retain_process_output(preparation, f"\nComando: {shlex.join(command)}\n".encode("utf-8"))
+    previous_output = b""
+    messages = [message.encode("utf-8") for message in STREAMLINE_ERRORS]
+    with subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+        while chunk := process.stdout.read(65536):
+            retain_process_output(preparation, chunk)
+            # Un mensaje puede dividirse entre lecturas o desaparecer del búfer acotado.
+            search_output = previous_output + chunk
+            for message, encoded_message in zip(STREAMLINE_ERRORS, messages):
+                if encoded_message in search_output:
+                    preparation.setdefault("streamline_errors", set()).add(message)
+            previous_output = search_output[-(max(map(len, messages)) - 1):]
+        returncode = process.wait()
+    retain_process_output(preparation, f"\nCódigo de salida: {returncode}\n".encode("utf-8"))
+    if returncode:
+        raise subprocess.CalledProcessError(returncode, command)
 
 
 def met3d_environment_prefix(conda_executable: str, environment_name: str) -> Path:
@@ -54,40 +138,37 @@ def met3d_environment(preparation: dict[str, object], conda_executable: str, env
 def open_animation(preparation: dict[str, object], conda_executable: str, environment_name: str) -> None:
     """Abre una animación Met.3D para revisar sus objetos y cámara."""
 
-    files = preparation["files"]
-    actor_files = preparation["actor_files"]
-    if not isinstance(files, dict) or not isinstance(actor_files, list):
-        raise RuntimeError("No se encontraron las configuraciones de actores preparadas.")
-    command = [
-        conda_executable,
-        "run",
-        "--no-capture-output",
-        "-n",
-        environment_name,
-        "Met3D",
-        "--datasets",
-        str(files["dataset"]),
-        "--actors",
-        ";".join(str(actor) for actor in actor_files),
-    ]
-    log_file = preparation["runtime_directory"] / "met3d.log"
-    preparation["evidence"].update({"status": "opening", "met3d_command": command})
-    save_execution_evidence(preparation)
-    print(f"Met.3D: registro de la sesión en {log_file}", flush=True)
-    try:
-        with log_file.open("w", encoding="utf-8") as log:
-            subprocess.run(command, check=True, env=met3d_environment(preparation, conda_executable, environment_name), stdout=log, stderr=subprocess.STDOUT)
-    except FileNotFoundError as error:
-        raise RuntimeError(f"No se encontró el comando Conda: {conda_executable}") from error
-    except subprocess.CalledProcessError as error:
-        raise RuntimeError(f"Met.3D no pudo abrir la escena de animación. Revise {log_file}.") from error
-    preparation["evidence"]["status"] = "session_closed"
-    save_execution_evidence(preparation)
+    with animation_error_log(preparation):
+        preparation["stage"] = "apertura de la escena"
+        files = preparation["files"]
+        actor_files = preparation["actor_files"]
+        if not isinstance(files, dict) or not isinstance(actor_files, list):
+            raise RuntimeError("No se encontraron las configuraciones de actores preparadas.")
+        command = [
+            conda_executable,
+            "run",
+            "--no-capture-output",
+            "-n",
+            environment_name,
+            "Met3D",
+            "--datasets",
+            str(files["dataset"]),
+            "--actors",
+            ";".join(str(actor) for actor in actor_files),
+        ]
+        print("Met.3D: abriendo la escena.", flush=True)
+        try:
+            run_animation_command(preparation, command, met3d_environment(preparation, conda_executable, environment_name))
+        except FileNotFoundError as error:
+            raise RuntimeError(f"No se encontró el comando Conda: {conda_executable}") from error
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError(f"Met.3D no pudo abrir la escena de animación; código de salida {error.returncode}.") from error
 
 
 def capture_animation_frames(preparation: dict[str, object], conda_executable: str, environment_name: str) -> list[Path]:
     """Captura PNG y comprueba plazos, orden y dimensiones de la escena."""
 
+    preparation["stage"] = "revisión de la sesión de captura"
     session_file = preparation["session_file"]
     session_source_file = preparation["session_source_file"]
     if not isinstance(session_file, Path) or not session_file.exists():
@@ -124,23 +205,20 @@ def capture_animation_frames(preparation: dict[str, object], conda_executable: s
         f"--server-args={XVFB_SERVER_ARGUMENTS}",
         *met3d_command,
     ]
-    log_file = preparation["runtime_directory"] / "met3d.log"
+    preparation["stage"] = "captura de fotogramas con Met.3D"
     environment = met3d_environment(preparation, conda_executable, environment_name)
-    preparation["evidence"].update({"met3d_command": command, "met3d_base": environment["MET3D_BASE"], "status": "capturing"})
-    save_execution_evidence(preparation)
-    print(f"Met.3D: registro de captura en {log_file}", flush=True)
+    print("Met.3D: capturando fotogramas.", flush=True)
     try:
-        with log_file.open("w", encoding="utf-8") as log:
-            subprocess.run(command, check=True, env=environment, stdout=log, stderr=subprocess.STDOUT)
+        run_animation_command(preparation, command, environment)
     except FileNotFoundError as error:
         raise RuntimeError(f"No se encontró un ejecutable del render Met.3D ({error.filename}); se requieren Conda y xvfb-run.") from error
     except subprocess.CalledProcessError as error:
-        raise RuntimeError(f"Met.3D no pudo renderizar {animation['name']}, {preparation['metadata']['center']}-{preparation['metadata']['model']}, corrida {preparation['metadata']['forecast_date']}: {error}. Revise {log_file}.") from error
-    log_text = log_file.read_text(encoding="utf-8")
+        raise RuntimeError(f"Met.3D no pudo renderizar {animation['name']}, {preparation['metadata']['center']}-{preparation['metadata']['model']}, corrida {preparation['metadata']['forecast_date']}; código de salida {error.returncode}.") from error
+    preparation["stage"] = "comprobación de fotogramas y circulación 3D"
     if "streamlines" in files:
-        for message in ("Cannot load seed point source", "Please add at least one seed point source", "Not all wind components required for the streamline computation could be loaded"):
-            if message in log_text:
-                raise RuntimeError(f"La animación {animation['name']} de {preparation['metadata']['center']}-{preparation['metadata']['model']}, corrida {preparation['metadata']['forecast_date']}, no pudo calcular la circulación 3D: {message}. Revise {log_file}.")
+        for message in STREAMLINE_ERRORS:
+            if message in preparation.get("streamline_errors", set()):
+                raise RuntimeError(f"La animación {animation['name']} de {preparation['metadata']['center']}-{preparation['metadata']['model']}, corrida {preparation['metadata']['forecast_date']}, no pudo calcular la circulación 3D: {message}.")
 
     if not list(frames_directory.glob("frame-FN*.png")):
         raise RuntimeError("Met.3D terminó sin escribir fotogramas PNG para la animación.")
@@ -182,94 +260,78 @@ def capture_animation_frames(preparation: dict[str, object], conda_executable: s
             if image.size != expected_size:
                 raise RuntimeError(f"El fotograma {frame.name} tiene dimensiones {image.size}; se esperaban {expected_size}.")
             image.verify()
-    preparation["evidence"].update({"status": "frames_verified", "frames": [frame.name for frame in frames], "frame_count": len(frames), "width_px": expected_size[0], "height_px": expected_size[1]})
-    save_execution_evidence(preparation)
     return frames
-
-
-def save_execution_evidence(preparation: dict, product_file: Path | None = None) -> None:
-    """Registra comprobaciones y adjunta las configuraciones exactas al producto."""
-
-    runtime_directory = preparation["runtime_directory"]
-    evidence = preparation["evidence"]
-    if product_file is not None:
-        evidence["product_file"] = str(product_file.resolve())
-    verification_file = runtime_directory / "verification.yaml"
-    verification_file.write_text(yaml.safe_dump(evidence, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    if product_file is not None:
-        verification_file = product_file.with_suffix(".verification.yaml")
-        verification_file.write_text(yaml.safe_dump(evidence, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        for name in ("configuration.yaml", "scene.yaml", "pressure_palette.yaml", "met3d.log", "ffmpeg.log", "ffprobe.json"):
-            source = runtime_directory / name
-            if source.exists():
-                shutil.copy2(source, product_file.with_suffix("." + name))
 
 
 def render_frame(preparation: dict, conda_executable: str, environment_name: str) -> Path:
     """Exporta el plazo nativo solicitado y conserva la historia interna usada por el rastro."""
 
-    requested_time = preparation["requested_time"]
-    if requested_time is None:
-        raise RuntimeError("La captura de un fotograma requiere indicar --frame-hour con un plazo nativo.")
-    frames = capture_animation_frames(preparation, conda_executable, environment_name)
-    timestamp = requested_time.strftime("%Y-%m-%dT%H%M%SZ")
-    selected = [frame for frame in frames if frame.name.endswith(f"-{timestamp}.png")]
-    if len(selected) != 1:
-        raise RuntimeError(f"La captura requiere exactamente un fotograma para {requested_time}; se obtuvieron {len(selected)}.")
-    frame_file = preparation["video_file"].with_name(preparation["video_file"].stem + f"_frame_{requested_time:%Y%m%d_%H%MZ}.png")
-    frame_file.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(selected[0], frame_file)
-    preparation["evidence"].update({"status": "frame_verified", "selected_frame": selected[0].name})
-    save_execution_evidence(preparation, frame_file)
-    return frame_file
+    with animation_error_log(preparation):
+        preparation["stage"] = "revisión del plazo solicitado"
+        requested_time = preparation["requested_time"]
+        if requested_time is None:
+            raise RuntimeError("La captura de un fotograma requiere indicar --frame-hour con un plazo nativo.")
+        frames = capture_animation_frames(preparation, conda_executable, environment_name)
+        preparation["stage"] = "selección y publicación del fotograma"
+        timestamp = requested_time.strftime("%Y-%m-%dT%H%M%SZ")
+        selected = [frame for frame in frames if frame.name.endswith(f"-{timestamp}.png")]
+        if len(selected) != 1:
+            raise RuntimeError(f"La captura requiere exactamente un fotograma para {requested_time}; se obtuvieron {len(selected)}.")
+        frame_file = preparation["video_file"].with_name(preparation["video_file"].stem + f"_frame_{requested_time:%Y%m%d_%H%MZ}.png")
+        frame_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(selected[0], frame_file)
+        return frame_file
 
 
 def render_animation(preparation: dict, conda_executable: str, environment_name: str) -> Path:
     """Captura los plazos nativos y publica el MP4 sólo después de verificarlo con FFprobe."""
 
-    frames = capture_animation_frames(preparation, conda_executable, environment_name)
-    output = preparation["animation"]["output"]
-    video_file = preparation["video_file"]
-    runtime_directory = preparation["runtime_directory"]
-    next_video = runtime_directory / "video.mp4"
-    ffmpeg_command = [
-        "ffmpeg", "-y", "-framerate", str(output["frames_per_second"]),
-        "-pattern_type", "glob", "-i", str(preparation["frames_directory"] / "frame-FN*.png"),
-        "-vf", f"scale={output['width_px']}:{output['height_px']}:flags=lanczos",
-        "-c:v", str(output["video_codec"]), "-pix_fmt", str(output["pixel_format"]), str(next_video),
-    ]
-    ffprobe_command = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
-                       "-show_streams", "-show_format", "-of", "json", str(next_video)]
-    try:
-        with (runtime_directory / "ffmpeg.log").open("w", encoding="utf-8") as log:
-            subprocess.run(ffmpeg_command, check=True, stdout=log, stderr=subprocess.STDOUT)
-        result = subprocess.run(ffprobe_command, check=True, capture_output=True, text=True)
-    except FileNotFoundError as error:
-        raise RuntimeError(f"No se encontró {error.filename}; se requieren FFmpeg y FFprobe para verificar el video.") from error
-    except subprocess.CalledProcessError as error:
-        raise RuntimeError(f"No se pudo codificar o verificar el video {video_file.name}: {error}. Revise {runtime_directory / 'ffmpeg.log'}.") from error
-    (runtime_directory / "ffprobe.json").write_text(result.stdout, encoding="utf-8")
-    video_metadata = json.loads(result.stdout)
-    if len(video_metadata["streams"]) != 1:
-        raise RuntimeError(f"FFprobe no encontró una única pista de video en {next_video}.")
-    stream = video_metadata["streams"][0]
-    expected_fps = Fraction(str(output["frames_per_second"]))
-    expected_duration = len(frames) / float(expected_fps)
-    if (int(stream["width"]) != int(output["width_px"])
-            or int(stream["height"]) != int(output["height_px"])
-            or Fraction(stream["avg_frame_rate"]) != expected_fps
-            or int(stream["nb_read_frames"]) != len(frames)
-            or stream["pix_fmt"] != output["pixel_format"]
-            or not math.isclose(float(stream["duration"]), expected_duration, abs_tol=0.001)):
-        raise RuntimeError(f"FFprobe detectó dimensiones, frecuencia, número de fotogramas, formato de píxel o duración distintos a lo solicitado. Revise {runtime_directory / 'ffprobe.json'}.")
-    video_file.parent.mkdir(parents=True, exist_ok=True)
-    # Copiar desde el runtime también permite que outputs resida en otro sistema de archivos.
-    next_output = video_file.with_name(video_file.stem + f".{runtime_directory.name}.preparing.mp4")
-    shutil.copy2(next_video, next_output)
-    next_output.replace(video_file)
-    preparation["evidence"].update({
-        "status": "video_verified", "ffmpeg_command": ffmpeg_command, "ffprobe_command": ffprobe_command,
-        "video": {key: stream[key] for key in ("width", "height", "codec_name", "pix_fmt", "avg_frame_rate", "nb_read_frames", "duration")},
-    })
-    save_execution_evidence(preparation, video_file)
-    return video_file
+    with animation_error_log(preparation):
+        frames = capture_animation_frames(preparation, conda_executable, environment_name)
+        output = preparation["animation"]["output"]
+        video_file = preparation["video_file"]
+        runtime_directory = preparation["runtime_directory"]
+        next_video = runtime_directory / "video.mp4"
+        ffmpeg_command = [
+            "ffmpeg", "-y", "-framerate", str(output["frames_per_second"]),
+            "-pattern_type", "glob", "-i", str(preparation["frames_directory"] / "frame-FN*.png"),
+            "-vf", f"scale={output['width_px']}:{output['height_px']}:flags=lanczos",
+            "-c:v", str(output["video_codec"]), "-pix_fmt", str(output["pixel_format"]), str(next_video),
+        ]
+        ffprobe_command = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+                           "-show_streams", "-show_format", "-of", "json", str(next_video)]
+        try:
+            preparation["stage"] = "codificación del video con FFmpeg"
+            run_animation_command(preparation, ffmpeg_command)
+            preparation["stage"] = "verificación del video con FFprobe"
+            preparation["commands"].append(ffprobe_command)
+            result = subprocess.run(ffprobe_command, check=True, capture_output=True, text=True)
+        except FileNotFoundError as error:
+            raise RuntimeError(f"No se encontró {error.filename}; se requieren FFmpeg y FFprobe para verificar el video.") from error
+        except subprocess.CalledProcessError as error:
+            if error.stdout:
+                retain_process_output(preparation, error.stdout.encode("utf-8"))
+            if error.stderr:
+                retain_process_output(preparation, error.stderr.encode("utf-8"))
+            raise RuntimeError(f"No se pudo completar la etapa '{preparation['stage']}' para {video_file.name}; código de salida {error.returncode}.") from error
+        retain_process_output(preparation, f"\nFFprobe:\n{result.stdout}\n{result.stderr}".encode("utf-8"))
+        video_metadata = json.loads(result.stdout)
+        if len(video_metadata["streams"]) != 1:
+            raise RuntimeError(f"FFprobe no encontró una única pista de video en {next_video}.")
+        stream = video_metadata["streams"][0]
+        expected_fps = Fraction(str(output["frames_per_second"]))
+        expected_duration = len(frames) / float(expected_fps)
+        if (int(stream["width"]) != int(output["width_px"])
+                or int(stream["height"]) != int(output["height_px"])
+                or Fraction(stream["avg_frame_rate"]) != expected_fps
+                or int(stream["nb_read_frames"]) != len(frames)
+                or stream["pix_fmt"] != output["pixel_format"]
+                or not math.isclose(float(stream["duration"]), expected_duration, abs_tol=0.001)):
+            raise RuntimeError("FFprobe detectó dimensiones, frecuencia, número de fotogramas, formato de píxel o duración distintos a lo solicitado.")
+        preparation["stage"] = "publicación del video verificado"
+        video_file.parent.mkdir(parents=True, exist_ok=True)
+        # Copiar desde el runtime también permite que outputs resida en otro sistema de archivos.
+        next_output = video_file.with_name(video_file.stem + f".{runtime_directory.name}.preparing.mp4")
+        shutil.copy2(next_video, next_output)
+        next_output.replace(video_file)
+        return video_file
