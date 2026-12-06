@@ -22,6 +22,12 @@ local_definitions_reserved:
 remappings:
   ncep: {}
   ecmwf:
+    "0-3-4":
+      name: HGT
+      units: gpm
+      long_name: "Geopotential height"
+      factor: 0.10197162129779283
+      offset: 0
     "0-6-192":
       name: TCDC
       units: "%"

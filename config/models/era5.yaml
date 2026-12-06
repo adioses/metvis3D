@@ -1,0 +1,34 @@
+model:
+  id: era5
+  center: ecmwf
+
+source:
+  directory_template: data/raw/ERA5
+  time_step_hours: 3
+  file_templates:
+    pl: "ERA5-{date}-{date}-pl.grib"
+    sl: "ERA5-{date}-{date}-sl.grib"
+
+grib2:
+  output_directory_template: "data/raw/ERA5/{date}"
+
+standardization:
+  longitude_range: "-180_180"
+  least_significant_digit:
+    spfhprs: full
+
+selected_variables:
+  hgtprs:  {source: pl, param_id: 129, short_name: z}
+  tmpprs:  {source: pl, param_id: 130, short_name: t}
+  ugrdprs: {source: pl, param_id: 131, short_name: u}
+  vgrdprs: {source: pl, param_id: 132, short_name: v}
+  spfhprs: {source: pl, param_id: 133, short_name: q}
+  vvelprs: {source: pl, param_id: 135, short_name: w}
+  rhprs:   {source: pl, param_id: 157, short_name: r}
+  pressfc: {source: sl, param_id: 134, short_name: sp}
+  presmsl: {source: sl, param_id: 151, short_name: msl}
+  tcdcclm: {source: sl, param_id: 164, short_name: tcc}
+  ugrd10m: {source: sl, param_id: 165, short_name: "10u"}
+  vgrd10m: {source: sl, param_id: 166, short_name: "10v"}
+  tmp2m:   {source: sl, param_id: 167, short_name: "2t"}
+  apcpsfc: {source: sl, param_id: 228, short_name: tp}

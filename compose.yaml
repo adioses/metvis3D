@@ -1,6 +1,20 @@
 name: metvis3d
 
 services:
+  web:
+    profiles: [web]
+    build:
+      context: ./website
+      dockerfile: Dockerfile
+    image: metvis3d:web
+    working_dir: /workspace/website
+    volumes:
+      # Código, configuración y videos publicados disponibles en la Mac.
+      - ./website:/workspace/website
+    ports:
+      # Acceso local mediante http://127.0.0.1:8050/.
+      - "127.0.0.1:8050:8050"
+
   dev:
     container_name: metvis3d
     build:

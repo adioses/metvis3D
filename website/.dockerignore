@@ -1,0 +1,14 @@
+# Los videos publicados se leen desde el montaje local.
+video/
+validation/
+.local/
+build/
+dist/
+*.egg-info/
+**/*.egg-info/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+**/*.py[cod]
+.DS_Store
+**/.DS_Store

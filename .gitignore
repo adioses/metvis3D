@@ -42,6 +42,9 @@ __pycache__/
 *.egg-info/
 .venv/
 
+# Configuración personal de Docker Compose
+/compose.override.yaml
+
 # Publicación local de Visualizaciones 3D
 website/video/*/*
 !website/video/*/.gitkeep
