@@ -41,13 +41,15 @@ class ERA5toNetCDF(Grib2ToNetCDF):
         self.inventory = pd.DataFrame(inventory)
 
     def _apply_remappings(self, variables: pd.DataFrame) -> pd.DataFrame:
-        """Aplica las reglas del centro cuyas firmas existen en estos GRIB2."""
+        """Aplica las reglas del centro y de ERA5 a las firmas presentes."""
         with self.configuration_yml.open(encoding="utf-8") as configuration_file:
             configuration = yaml.safe_load(configuration_file)
 
+        remappings = configuration["remappings"]
+        era5_rules = {**remappings[self.center], **remappings.get("era5", {})}
         signatures = set(variables["parameter_signature"])
         self.remappings = {
-            signature: rule for signature, rule in configuration["remappings"][self.center].items()
+            signature: rule for signature, rule in era5_rules.items()
             if signature in signatures
         }
         for signature, rule in self.remappings.items():

@@ -21,13 +21,14 @@ local_definitions_reserved:
 # Una regla incompleta o que no pueda aplicarse detiene la conversión.
 remappings:
   ncep: {}
-  ecmwf:
+  era5:
     "0-3-4":
       name: HGT
       units: gpm
       long_name: "Geopotential height"
       factor: 0.10197162129779283
       offset: 0
+  ecmwf:
     "0-6-192":
       name: TCDC
       units: "%"
