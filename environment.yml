@@ -11,6 +11,7 @@ dependencies:
   - cartopy=0.26.0
   - metpy=1.7.1
   - netcdf4=1.7.4
+  - netcdf-cxx4=4.3.2
   - gdal=3.13.3
   - wgrib2=3.8.0
   - pygrib=2.1.8
