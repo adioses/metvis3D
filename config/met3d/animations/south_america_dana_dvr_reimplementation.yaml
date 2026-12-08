@@ -1,0 +1,104 @@
+# Producto provisional de DANA con renderizado directo de vorticidad potencial.
+name: dana_dvr
+scene: config/met3d/scenes/south_america_reimplementation.yaml
+domain: intersection
+
+data_preparation:
+  surface_pressure: pressfc
+  variables:
+    tmpprs: {units: K, mask_below_surface: true}
+    ugrdprs: {units: m/s, mask_below_surface: true}
+    vgrdprs: {units: m/s, mask_below_surface: true}
+    pressfc: {units: Pa, mask_below_surface: false}
+    hgtprs: {units: gpm, mask_below_surface: true}
+
+actors:
+  - type: basemap
+  - type: volume_frame
+  - type: surface_topography
+    field: pressfc
+  - type: volume
+    name: PV DVR
+    render_mode: dvr
+    field: &potential_vorticity
+      name: potential_vorticity_baroclinic_metpy
+      derived_from:
+        eastward_wind: ugrdprs
+        northward_wind: vgrdprs
+        air_temperature: tmpprs
+    pressure:
+      bottom_hpa: 500.0
+      top_hpa: 250.0
+    style:
+      colour_reference: {section: dana_350, layer: potential_vorticity}
+      # El umbral usa las unidades de la sección (PVU).
+      threshold: -2.0
+      opacity: 0.7
+      ray_step_size: 0.1
+      colour_steps: 256
+      legend_position: {x: -0.90, y: 0.8, width: 0.045, height: 0.5}
+  - type: horizontal_section
+    name: dana_350
+    pressure_hpa: 350.0
+    level_selection: nearest_native
+    layers:
+      - type: filled_contours
+        name: potential_vorticity
+        field: *potential_vorticity
+        minimum: -10.0
+        maximum: -2.0
+        units: PVU
+        value_scale: 1000000.0
+        label: 'PV [PVU]'
+        colour_steps: 8
+        hue: 290.0
+        dark_luminance: 30.0
+        light_luminance: 85.0
+        chroma: 60.0
+        extend_below_min: true
+        extend_above_max: false
+        legend_position: {x: 0.85, y: 0.8, width: 0.05, height: 0.6}
+      - type: wind_barbs
+        wind_u: ugrdprs
+        wind_v: vgrdprs
+        spacing_degrees: 2.0
+        min_length_degrees: 0.1
+        max_length_degrees: 0.75
+        line_width: 0.04
+        colour: [0, 0, 127, 255]
+      - type: line_contours
+        field: {name: hgtprs}
+        minimum: 0.0
+        maximum: 26000.0
+        interval: 120.0
+        units: gpm
+        value_scale: 1.0
+        line_width: 2.0
+        colour: [0, 0, 0, 255]
+  - type: valid_time
+    text_prefix: 'Válido:'
+    text_suffix: UTC
+    font: DejaVu Sans
+    font_size: 32
+    position: {x: 0.0, y: 0.94}
+    font_colour: [255, 255, 255, 255]
+    background_colour: [0, 0, 0, 160]
+
+camera:
+  # fixed conserva la posición y los ejes copiados de Met.3D.
+  framing: fixed
+  viewport_fraction: 0.86
+  vertical_scaling: 36
+  origin: {longitude: -63.4216, latitude: -80.2389, world_z: 51.8356}
+  y_axis: {longitude: -0.1004, latitude: 0.6199, world_z: 0.7782}
+  z_axis: {longitude: -0.1244, latitude: 0.7682, world_z: -0.6280}
+
+output:
+  directory: outputs/tmp_reimplentation
+  filename: "{reference:%Y%m%d_%H}Z__{animation}__{scene}__{center}-{model}__{software}.mp4"
+  width_px: 1920
+  height_px: 1080
+  frames_per_second: 6
+  video_codec: libx264
+  pixel_format: yuv420p
+  thumbnail: true

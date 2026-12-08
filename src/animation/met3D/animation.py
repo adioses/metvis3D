@@ -41,7 +41,7 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
         for actor in actors:
             if actor["type"] == "surface_topography":
                 required_fields = [actor["field"]]
-            elif actor["type"] == "isosurface":
+            elif actor["type"] in ("isosurface", "volume"):
                 field = actor["field"]
                 required_fields = field["derived_from"].values() if "derived_from" in field else [field["name"]]
                 levels = dataset["lev"][:]

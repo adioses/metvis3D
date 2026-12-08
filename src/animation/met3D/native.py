@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from itertools import product
-from math import log, radians, tan
+from math import isfinite, log, radians, tan
 from pathlib import Path
 import struct
 from uuid import uuid4
@@ -50,6 +50,55 @@ def qt_actor_variable(field: str, level: str, derived: bool = False) -> dict:
         "data_source": f"{DATASET_NAME} derived" if derived else DATASET_NAME,
         "group": f"%7B{identifier}%7D",
         "uuid": f"@Variant({uuid_variant})",
+    }
+
+
+def qt_legend_rectangle(position: dict, description: str) -> str:
+    """Serializa el rectángulo de una leyenda en coordenadas de pantalla."""
+    x, y, width, height = (position[key] for key in ("x", "y", "width", "height"))
+    if not (-1 <= x < x + width <= 1 and -1 <= y - height < y <= 1):
+        raise ValueError(f"{description}: la leyenda debe quedar dentro de la pantalla.")
+    return f"@Variant({qt_bytes(struct.pack('>I4d', 20, x, y, width, height))})"
+
+
+def prepare_dvr_colourbar(actor: dict, actors: list[dict]) -> dict:
+    """Recorta la escala HCL de una sección al umbral inclusivo del volumen."""
+    description = f"DVR de {actor['field']['name']}"
+    style = actor["style"]
+    reference = style["colour_reference"]
+    layers = [layer for section in actors
+              if section["type"] == "horizontal_section" and section["name"] == reference["section"]
+              for layer in section["layers"] if layer.get("name") == reference["layer"]]
+    if len(layers) != 1 or layers[0]["type"] != "filled_contours" or layers[0]["field"] != actor["field"]:
+        raise ValueError(f"{description}: {reference['section']}/{reference['layer']} debe identificar "
+                         "un único relleno del mismo campo que el volumen.")
+    layer = layers[0]
+    minimum, maximum, scale = layer["minimum"], layer["maximum"], layer["value_scale"]
+    threshold = style["threshold"]
+    if not all(isfinite(value) for value in (minimum, maximum, scale, threshold)) or not (
+            scale > 0 and minimum < threshold <= maximum):
+        raise ValueError(f"{description}: el umbral debe estar entre {minimum:g} y {maximum:g} "
+                         f"{layer['units']} y superar el mínimo. La escala debe ser positiva y finita.")
+    ray_step = style["ray_step_size"]
+    if not isfinite(ray_step) or ray_step <= 0:
+        raise ValueError(f"{description}: el paso de rayo debe ser positivo y finito.")
+    opacity, steps = style["opacity"], style["colour_steps"]
+    if not 0 <= opacity <= 1 or type(steps) is not int or steps < 2:
+        raise ValueError(f"{description}: se requiere opacidad entre 0 y 1 y al menos dos pasos de color.")
+
+    # El recorte conserva el color original del umbral dentro de la rampa de la sección.
+    fraction = (threshold - minimum) / (maximum - minimum)
+    threshold_luminance = layer["dark_luminance"] + fraction * (layer["light_luminance"] - layer["dark_luminance"])
+    return {
+        **layer,
+        "colourbar_name": f"{actor['name']} [{layer['units']}]",
+        "label": f"{actor['name']} <= {threshold:g} {layer['units']}",
+        "minimum_data": minimum / scale, "maximum_data": threshold / scale,
+        "light_luminance": threshold_luminance,
+        "extend_below_min": True, "extend_above_max": False,
+        "opacity": opacity, "colour_steps": steps,
+        "tick_labels": 3, "tick_marks": 3,
+        "colourbar_rectangle": qt_legend_rectangle(style["legend_position"], description),
     }
 
 
@@ -155,17 +204,26 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
     for index, definition in enumerate(animation["actors"], 1):
         actor = dict(definition)
         actor_type = actor["type"]
+        template_type = actor_type
         colourbars = []
-        if actor_type == "isosurface":
+        if actor_type in ("isosurface", "volume"):
+            template_type = "volume"
             field = actor["field"]
+            render_mode = "isosurface" if actor_type == "isosurface" else actor["render_mode"]
+            if render_mode not in ("isosurface", "dvr"):
+                raise ValueError(f"Modo de volumen desconocido para {field['name']}: {render_mode}.")
             pressure = actor["pressure"]
             if not (scene["view_pressure"]["top_hpa"] <= pressure["top_hpa"]
                     < pressure["bottom_hpa"] <= scene["view_pressure"]["bottom_hpa"]):
                 raise ValueError(f"La capa de {field['name']} ({pressure}) queda fuera del volumen de escena.")
             box_name = f"{scene['name']}_volume_{index}"
             boxes.append({"name": box_name, "pressure": pressure})
-            actor.update(box_index=len(boxes), box_name=box_name,
+            actor.update(box_index=len(boxes), box_name=box_name, render_mode=render_mode,
                          variable=pressure_variable(field))
+            if render_mode == "dvr":
+                colourbar = prepare_dvr_colourbar(actor, animation["actors"])
+                colourbars.append(colourbar)
+                actor["transfer_function"] = colourbar["colourbar_name"]
         elif actor_type == "horizontal_section":
             actor["effective_pressure_hpa"] = metadata["section_levels"][actor["name"]]
             actor["fields"] = []
@@ -187,11 +245,8 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
                 layer["minimum_data"] = layer["minimum"] / scale
                 layer["maximum_data"] = layer["maximum"] / scale
                 if layer["type"] == "filled_contours":
-                    position = layer["legend_position"]
-                    x, y, width, height = (position[key] for key in ("x", "y", "width", "height"))
-                    if not (-1 <= x < x + width <= 1 and -1 <= y - height < y <= 1):
-                        raise ValueError(f"Sección {actor['name']}: la leyenda debe quedar dentro de la pantalla.")
-                    layer["colourbar_rectangle"] = f"@Variant({qt_bytes(struct.pack('>I4d', 20, x, y, width, height))})"
+                    layer["colourbar_rectangle"] = qt_legend_rectangle(layer["legend_position"],
+                                                                      f"Sección {actor['name']}")
                     layer["colourbar_name"] = f"{actor['name']} {layer['label']}"
                     colourbars.append(layer)
                     render_mode = "filled contours"
@@ -211,10 +266,10 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
         elif actor_type not in ("basemap", "volume_frame"):
             raise ValueError(f"Tipo de actor Met.3D desconocido: {actor_type}.")
         native_actors = [
-            ("horizontal_colourbar", f"{index:02d}_colourbar_{number}", layer)
+            ("colourbar", f"{index:02d}_colourbar_{number}", layer)
             for number, layer in enumerate(colourbars, 1)
         ]
-        native_actors.append((actor_type, f"{index:02d}_{actor_type}", actor))
+        native_actors.append((template_type, f"{index:02d}_{actor_type}", actor))
         for template_type, basename, properties in native_actors:
             actor_file = runtime / f"{basename}.actor.conf"
             template = templates.get_template(f"templates/{template_type}.actor.conf.j2")

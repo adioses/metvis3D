@@ -1,11 +1,11 @@
-; Isosuperficie de un campo isobárico directo o derivado por Met.3D.
+; Volumen de un campo isobárico directo o derivado por Met.3D.
 [FileFormat]
 met3dVersion=2.0.0b11/Oct26
 
 [MActor]
 actorName={{ actor.name }}
 header\NWPMultiVarActor\numVariables=1
-header\NWPVolumeRaycasterActor\numIsoValues=1
+header\NWPVolumeRaycasterActor\numIsoValues={{ 0 if actor.render_mode == 'dvr' else 1 }}
 {% with variable=actor.variable, variable_index=0, contour_sets=none %}
 {% include "templates/actor_variable.conf.j2" %}
 {% endwith %}
@@ -16,6 +16,12 @@ properties\bounding_box_enabled=true
 properties\cast_shadows=false
 properties\dithering=true
 properties\dithering_strength=1
+{% if actor.render_mode == 'dvr' %}
+properties\actor_variables\{{ actor.variable.group }}\transfer_function={{ actor.transfer_function }}
+properties\reference_scale=1
+properties\reference_scale_unit=1
+properties\z_scale_transparency_correction=1
+{% else %}
 properties\interaction_isosurface_bisection_steps=4
 properties\interaction_ray_step_size={{ actor.style.ray_step_size * 2 }}
 properties\iso_values\Isovalue%20%231\colour_mode=0
@@ -25,10 +31,11 @@ properties\iso_values\Isovalue%20%231\isovalue={{ actor.isovalue / actor.get('va
 properties\iso_values\Isovalue%20%231\isovalue_sig_digits=3
 properties\iso_values\Isovalue%20%231\isovalue_step={{ actor.get('isovalue_step', 1) / actor.get('value_scale', 1) }}
 properties\isosurface_bisection_steps=4
+{% endif %}
 properties\observed_var={{ actor.variable.uuid }}
 properties\ray_step_size={{ actor.style.ray_step_size }}
 properties\receive_shadows=false
-properties\render_mode=0
+properties\render_mode={{ 2 if actor.render_mode == 'dvr' else 0 }}
 properties\wire_frame_enabled=false
 
 [Metadata]
