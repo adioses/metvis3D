@@ -1,0 +1,51 @@
+# Producto provisional para comprobar el motor nuevo de Met.3D.
+name: jet
+scene: config/met3d/scenes/south_america_reimplementation.yaml
+domain: intersection
+
+actors:
+  - type: basemap
+  - type: volume_frame
+  - type: surface_topography
+    field: pressfc
+  - type: isosurface
+    name: Wind speed
+    field:
+      name: wind_speed
+      derived_from:
+        eastward_wind: ugrdprs
+        northward_wind: vgrdprs
+    pressure:
+      bottom_hpa: 500.0
+      top_hpa: 100.0
+    isovalue: 50.0
+    style:
+      colour: [255, 140, 0, 166]
+      ray_step_size: 0.1
+  - type: valid_time
+    text_prefix: 'Válido:'
+    text_suffix: UTC
+    font: DejaVu Sans
+    font_size: 32
+    position: {x: 0.0, y: 0.94}
+    font_colour: [255, 255, 255, 255]
+    background_colour: [0, 0, 0, 160]
+
+camera:
+  # adaptive centra la cámara y ajusta la distancia según el dominio.
+  framing: adaptive
+  viewport_fraction: 0.86
+  vertical_scaling: 36
+  origin: {longitude: -24.6896, latitude: -136.1880, world_z: 141.4511}
+  y_axis: {longitude: -0.2489, latitude: 0.6658, world_z: 0.7034}
+  z_axis: {longitude: -0.2463, latitude: 0.6588, world_z: -0.7108}
+
+output:
+  directory: outputs/tmp_reimplentation
+  filename: "{reference:%Y%m%d_%H}Z__{animation}__{scene}__{center}-{model}__{software}.mp4"
+  width_px: 1920
+  height_px: 1080
+  frames_per_second: 10
+  video_codec: libx264
+  pixel_format: yuv420p
+  thumbnail: true

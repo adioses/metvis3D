@@ -1,0 +1,29 @@
+; Marco, ejes y niveles de presión de la escena completa.
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName={{ scene.title }} scene volume
+properties\actor_enabled=true
+properties\bounding_box=1
+properties\display_units=true
+properties\frame_thickness=0.1
+properties\colour={{ scene.appearance.frame_colour | qcolour }}
+properties\label_properties\label_colour={{ scene.appearance.text_colour | qcolour }}
+properties\label_properties\bbox_colour={{ scene.appearance.label_background_colour | qcolour }}
+properties\label_properties\bounding_box=true
+properties\label_properties\label_size=25
+properties\label_properties\labels_enabled=true
+properties\tick_levels="{{ scene.view_pressure.tick_levels_hpa | join(",") }}"
+properties\tick_spacing=2
+properties\tick_units=0
+properties\wire_frame_enabled=false
+
+[Metadata]
+actorConfigType=Volume bounding box
+
+[components]
+Bounding%20box\bottomPressure_hPa={{ scene.view_pressure.bottom_hpa }}
+Bounding%20box\horizontal2DCoords={{ area_variant }}
+Bounding%20box\topPressure_hPa={{ scene.view_pressure.top_hpa }}
+Bounding%20box\useBoundingBox={{ boxes[0].name }}

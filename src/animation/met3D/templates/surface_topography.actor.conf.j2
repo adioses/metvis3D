@@ -1,0 +1,34 @@
+; Presión superficial como topografía de la coordenada presión.
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName=Surface pressure topography
+header\NWPMultiVarActor\numVariables=1
+{% with variable=actor.variable, variable_index=0, contour_sets=1 %}
+{% include "templates/actor_variable.conf.j2" %}
+{% endwith %}
+properties\actor_enabled=true
+properties\basemap_saturation=0.3
+properties\border_lines\enabled=false
+properties\bounding_box=1
+properties\coast_lines\enabled=false
+properties\geotiff={{ scene.basemap.map_file }}
+properties\graticule\enabled=false
+properties\render_geotiff=true
+properties\shading_var={{ actor.variable.uuid }}
+properties\topography_var={{ actor.variable.uuid }}
+properties\var_level=-1
+properties\wire_frame_enabled=false
+
+[Metadata]
+actorConfigType=Surface topography
+
+[NWPSurfaceTopographyActor]
+var_level_backup=-1
+
+[components]
+Bounding%20box\bottomPressure_hPa={{ scene.view_pressure.bottom_hpa }}
+Bounding%20box\horizontal2DCoords={{ area_variant }}
+Bounding%20box\topPressure_hPa={{ scene.view_pressure.top_hpa }}
+Bounding%20box\useBoundingBox={{ boxes[0].name }}

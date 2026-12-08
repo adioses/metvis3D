@@ -1,0 +1,236 @@
+"""Composición de actores y sesión en el formato nativo de Met.3D."""
+
+from datetime import datetime
+from itertools import product
+from math import log, radians, tan
+from pathlib import Path
+import struct
+from uuid import uuid4
+
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+import numpy as np
+
+
+NATIVE_DIRECTORY = Path(__file__).resolve().parent
+DATASET_NAME = "standardized_data"
+
+
+def qt_bytes(value: bytes) -> str:
+    """Escapa la representación binaria que recibe QSettings."""
+    return "".join("\\0" if byte == 0 else f"\\x{byte:02x}" for byte in value)
+
+
+def qt_colour(rgba: list[int]) -> str:
+    """Serializa el color y su opacidad como QColor."""
+    if len(rgba) != 4 or any(type(value) is not int or not 0 <= value <= 255 for value in rgba):
+        raise ValueError(f"Se esperaba un color RGBA con cuatro enteros de 0 a 255: {rgba}.")
+    red, green, blue, alpha = (value * 257 for value in rgba)
+    return f"@Variant({qt_bytes(struct.pack('>IB5H', 67, 1, alpha, red, green, blue, 0))})"
+
+
+def qt_time(valid_time: datetime) -> str:
+    """Serializa un tiempo UTC como QDateTime."""
+    julian_day = valid_time.toordinal() + 1721425
+    milliseconds = ((valid_time.hour * 60 + valid_time.minute) * 60 + valid_time.second) * 1000
+    milliseconds += valid_time.microsecond // 1000
+    # QSettings escribe el indicador de nulidad de QVariant antes de la fecha Qt.
+    return f"@DateTime({qt_bytes(struct.pack('>IBQIB', 16, 0, julian_day, milliseconds, 1))})"
+
+
+def qt_actor_variable(field: str, level: str, derived: bool = False) -> dict:
+    """Identifica la variable del actor en la fuente nativa o derivada."""
+    level_type = {"pressure": 1, "surface": 0}[level]
+    level_label = {"pressure": "Pressure Levels", "surface": "Single Level"}[level]
+    identifier = uuid4()
+    uuid_variant = qt_bytes(struct.pack(">II", 127, 6) + b"QUuid\0" + identifier.bytes)
+    return {
+        "field": field,
+        "level_type": level_type,
+        "display_name": f"{field} ({level_label})",
+        "data_source": f"{DATASET_NAME} derived" if derived else DATASET_NAME,
+        "group": f"%7B{identifier}%7D",
+        "uuid": f"@Variant({uuid_variant})",
+    }
+
+
+def fit_camera(camera: dict, area: dict, pressure: dict, output: dict) -> dict:
+    """Centra la cámara y encuadra el volumen proyectado conservando sus ejes."""
+    if camera["framing"] == "fixed":
+        return {**camera, "far_plane": 500}
+    if camera["framing"] != "adaptive":
+        raise ValueError(f"Encuadre desconocido: {camera['framing']}. Use adaptive o fixed.")
+
+    coordinates = ("longitude", "latitude", "world_z")
+    up = np.array([camera["y_axis"][key] for key in coordinates], dtype=float)
+    forward = np.array([camera["z_axis"][key] for key in coordinates], dtype=float)
+    forward /= np.linalg.norm(forward)
+    right = np.cross(forward, up)
+    right /= np.linalg.norm(right)
+    up = np.cross(right, forward)
+
+    # Met.3D usa 45° de apertura vertical y una altura logarítmica entre 1050 y 20 hPa.
+    world_z = [camera["vertical_scaling"] * log(1050 / pressure[key]) / log(1050 / 20)
+               for key in ("bottom_hpa", "top_hpa")]
+    corners = np.array(list(product((area["west"], area["east"]),
+                                    (area["south"], area["north"]), world_z)))
+    centre = corners.mean(axis=0)
+    offsets = corners - centre
+    aspect = output["width_px"] / output["height_px"]
+    half_height = tan(radians(45 / 2)) * camera["viewport_fraction"]
+    # Cada esquina debe caber en su apertura a la profundidad que tiene en la vista.
+    distance = max(np.maximum(abs(offsets @ right) / (half_height * aspect),
+                              abs(offsets @ up) / half_height) - offsets @ forward)
+    origin = dict(zip(coordinates, centre - distance * forward))
+    return {**camera, "origin": origin, "far_plane": max(500, 2 * distance)}
+
+
+def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
+                metadata: dict, valid_times: list[datetime], step_seconds: int,
+                for_render: bool) -> list[Path]:
+    """Genera cajas, actores, fuentes de datos y sesión a partir de los YAML."""
+    templates = Environment(
+        loader=FileSystemLoader(NATIVE_DIRECTORY), undefined=StrictUndefined,
+        trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True,
+    )
+    templates.filters["qcolour"] = qt_colour
+    domain = animation.get("domain")
+    if domain == "intersection":
+        scene_area, netcdf_area = scene["area"], metadata["area"]
+        area = {
+            "west": max(scene_area["west"], netcdf_area["west"]),
+            "south": max(scene_area["south"], netcdf_area["south"]),
+            "east": min(scene_area["east"], netcdf_area["east"]),
+            "north": min(scene_area["north"], netcdf_area["north"]),
+        }
+    elif domain == "netcdf":
+        area = metadata["area"]
+    elif domain == "scene":
+        area = scene["area"]
+    else:
+        raise ValueError(f"Dominio de animación inválido: {domain!r}. Use intersection, netcdf o scene.")
+    width, height = area["east"] - area["west"], area["north"] - area["south"]
+    if width <= 0 or height <= 0:
+        raise ValueError(f"{metadata['description']}: el dominio {domain} de la escena {scene['name']} "
+                         "no tiene extensión horizontal positiva.")
+    print(f"Dominio {domain}: O={area['west']:.4f} S={area['south']:.4f} "
+          f"E={area['east']:.4f} N={area['north']:.4f}.", flush=True)
+    rectangle = qt_bytes(struct.pack(">I4d", 20, area["west"], area["south"], width, height))
+    area_variant = f"@Variant({rectangle})"
+    camera = fit_camera(animation["camera"], area, scene["view_pressure"], animation["output"])
+
+    boxes = [{"name": f"{scene['name']}_scene", "pressure": scene["view_pressure"]}]
+    frames_directory = runtime / "frames"
+    frames_directory.mkdir()
+    session_file = runtime / "animation.session.config"
+    boxes_file = runtime / "bounding_boxes.bbox.conf"
+    # La interfaz limita el valor del paso. Mostrarlo en la unidad nativa más amplia.
+    for step_unit, seconds_per_unit in ((3, 86400), (2, 3600), (1, 60), (0, 1)):
+        if step_seconds % seconds_per_unit == 0:
+            session_step = step_seconds // seconds_per_unit
+            break
+    context = {
+        "scene": scene, "camera": camera, "boxes": boxes, "area_variant": area_variant,
+        "dataset_name": DATASET_NAME, "netcdf_directory": netcdf_file.parent,
+        "netcdf_filename": netcdf_file.name, "output": animation["output"],
+        "frames_directory": frames_directory, "session_file": session_file,
+        "bounding_boxes_file": boxes_file, "for_render": for_render,
+        "reference_time": qt_time(metadata["reference"]),
+        "initial_valid_time": qt_time(valid_times[0]), "final_valid_time": qt_time(valid_times[-1]),
+        "range_seconds": int((valid_times[-1] - valid_times[0]).total_seconds()),
+        "step_seconds": step_seconds, "session_step": session_step, "session_step_unit": step_unit,
+        "model_name": metadata["model"].upper(),
+        "saved_views": f"@Variant({qt_bytes(struct.pack('>4I', 9, 1, 2, 0))})",
+    }
+    actor_files = []
+    derived_inputs = {}
+
+    def pressure_variable(field: dict) -> dict:
+        """Vincula un campo isobárico y las entradas de su diagnóstico nativo."""
+        for role, variable in field.get("derived_from", {}).items():
+            if role in derived_inputs and derived_inputs[role] != variable:
+                raise ValueError(f"El campo derivado {field['name']} asigna dos variables a {role}.")
+            derived_inputs[role] = variable
+        return qt_actor_variable(field["name"], "pressure", "derived_from" in field)
+
+    for index, definition in enumerate(animation["actors"], 1):
+        actor = dict(definition)
+        actor_type = actor["type"]
+        colourbars = []
+        if actor_type == "isosurface":
+            field = actor["field"]
+            pressure = actor["pressure"]
+            if not (scene["view_pressure"]["top_hpa"] <= pressure["top_hpa"]
+                    < pressure["bottom_hpa"] <= scene["view_pressure"]["bottom_hpa"]):
+                raise ValueError(f"La capa de {field['name']} ({pressure}) queda fuera del volumen de escena.")
+            box_name = f"{scene['name']}_volume_{index}"
+            boxes.append({"name": box_name, "pressure": pressure})
+            actor.update(box_index=len(boxes), box_name=box_name,
+                         variable=pressure_variable(field))
+        elif actor_type == "horizontal_section":
+            actor["effective_pressure_hpa"] = metadata["section_levels"][actor["name"]]
+            actor["fields"] = []
+            actor["wind"] = None
+            for layer in actor["layers"]:
+                if layer["type"] == "wind_barbs":
+                    actor["wind"] = layer
+                    for component in ("wind_u", "wind_v"):
+                        variable = qt_actor_variable(layer[component], "pressure")
+                        actor[component] = variable
+                        actor["fields"].append({"variable": variable, "layer": layer,
+                                                "render_mode": "disabled"})
+                    continue
+
+                layer = dict(layer)
+                scale = layer["value_scale"]
+                if not scale > 0 or not layer["minimum"] < layer["maximum"]:
+                    raise ValueError(f"Sección {actor['name']}: rango o escala inválidos para {layer['field']['name']}.")
+                layer["minimum_data"] = layer["minimum"] / scale
+                layer["maximum_data"] = layer["maximum"] / scale
+                if layer["type"] == "filled_contours":
+                    position = layer["legend_position"]
+                    x, y, width, height = (position[key] for key in ("x", "y", "width", "height"))
+                    if not (-1 <= x < x + width <= 1 and -1 <= y - height < y <= 1):
+                        raise ValueError(f"Sección {actor['name']}: la leyenda debe quedar dentro de la pantalla.")
+                    layer["colourbar_rectangle"] = f"@Variant({qt_bytes(struct.pack('>I4d', 20, x, y, width, height))})"
+                    layer["colourbar_name"] = f"{actor['name']} {layer['label']}"
+                    colourbars.append(layer)
+                    render_mode = "filled contours"
+                else:
+                    if not layer["interval"] > 0:
+                        raise ValueError(f"Sección {actor['name']}: el intervalo de contornos debe ser positivo.")
+                    layer["interval_data"] = layer["interval"] / scale
+                    render_mode = "line contours"
+                actor["fields"].append({"variable": pressure_variable(layer["field"]), "layer": layer,
+                                        "render_mode": render_mode})
+        elif actor_type == "surface_topography":
+            actor["variable"] = qt_actor_variable(actor["field"], "surface")
+        elif actor_type == "valid_time":
+            position = actor["position"]
+            encoded_position = qt_bytes(struct.pack(">I2d", 26, position["x"], position["y"]))
+            actor["position_variant"] = f"@Variant({encoded_position})"
+        elif actor_type not in ("basemap", "volume_frame"):
+            raise ValueError(f"Tipo de actor Met.3D desconocido: {actor_type}.")
+        native_actors = [
+            ("horizontal_colourbar", f"{index:02d}_colourbar_{number}", layer)
+            for number, layer in enumerate(colourbars, 1)
+        ]
+        native_actors.append((actor_type, f"{index:02d}_{actor_type}", actor))
+        for template_type, basename, properties in native_actors:
+            actor_file = runtime / f"{basename}.actor.conf"
+            template = templates.get_template(f"templates/{template_type}.actor.conf.j2")
+            actor_file.write_text(template.render(**context, actor=properties), encoding="utf-8")
+            actor_files.append(actor_file)
+
+    context["derived_variable_mappings"] = [f"{role}:{name}" for role, name in derived_inputs.items()]
+    for template_name, destination in (
+        ("templates/bounding_boxes.bbox.conf.j2", boxes_file),
+        ("sessions/base.session.config.j2", session_file),
+        ("templates/dataset.dataset.conf.j2", runtime / "dataset.dataset.conf"),
+        ("templates/met3d.ini.j2", runtime / "config" / "met3d" / "met3d.ini"),
+    ):
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(templates.get_template(template_name).render(context), encoding="utf-8")
+    if for_render:
+        batch_template = templates.get_template("templates/batch_mode.batch.conf.j2")
+        (runtime / "batch_mode.batch.conf").write_text(batch_template.render(context), encoding="utf-8")
+    return actor_files

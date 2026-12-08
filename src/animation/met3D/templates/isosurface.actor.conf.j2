@@ -1,0 +1,41 @@
+; Isosuperficie de un campo isobárico directo o derivado por Met.3D.
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName={{ actor.name }}
+header\NWPMultiVarActor\numVariables=1
+header\NWPVolumeRaycasterActor\numIsoValues=1
+{% with variable=actor.variable, variable_index=0, contour_sets=none %}
+{% include "templates/actor_variable.conf.j2" %}
+{% endwith %}
+properties\account_for_earth_curvature=true
+properties\actor_enabled=true
+properties\bounding_box={{ actor.box_index }}
+properties\bounding_box_enabled=true
+properties\cast_shadows=false
+properties\dithering=true
+properties\dithering_strength=1
+properties\interaction_isosurface_bisection_steps=4
+properties\interaction_ray_step_size={{ actor.style.ray_step_size * 2 }}
+properties\iso_values\Isovalue%20%231\colour_mode=0
+properties\iso_values\Isovalue%20%231\constant_colour={{ actor.style.colour | qcolour }}
+properties\iso_values\Isovalue%20%231\enabled=true
+properties\iso_values\Isovalue%20%231\isovalue={{ actor.isovalue / actor.get('value_scale', 1) }}
+properties\iso_values\Isovalue%20%231\isovalue_sig_digits=3
+properties\iso_values\Isovalue%20%231\isovalue_step={{ actor.get('isovalue_step', 1) / actor.get('value_scale', 1) }}
+properties\isosurface_bisection_steps=4
+properties\observed_var={{ actor.variable.uuid }}
+properties\ray_step_size={{ actor.style.ray_step_size }}
+properties\receive_shadows=false
+properties\render_mode=0
+properties\wire_frame_enabled=false
+
+[Metadata]
+actorConfigType=Volume raycaster
+
+[components]
+Bounding%20box\bottomPressure_hPa={{ actor.pressure.bottom_hpa }}
+Bounding%20box\horizontal2DCoords={{ area_variant }}
+Bounding%20box\topPressure_hPa={{ actor.pressure.top_hpa }}
+Bounding%20box\useBoundingBox={{ actor.box_name }}

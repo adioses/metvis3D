@@ -1,0 +1,17 @@
+header\Variable_{{ variable_index }}\dataLoaderID={{ variable.data_source }}
+header\Variable_{{ variable_index }}\ensembleUtilizedMembers=0
+header\Variable_{{ variable_index }}\groupDefinedByUUID=true
+header\Variable_{{ variable_index }}\levelType={{ variable.level_type }}
+{% if contour_sets is not none %}
+header\Variable_{{ variable_index }}\numContourSets={{ contour_sets }}
+{% endif %}
+header\Variable_{{ variable_index }}\uuid={{ variable.uuid }}
+header\Variable_{{ variable_index }}\variableName={{ variable.field }}
+properties\actor_variables\{{ variable.group }}\data_source_id={{ variable.data_source }}
+properties\actor_variables\{{ variable.group }}\init_time_control_index=1
+properties\actor_variables\{{ variable.group }}\selected_members=0
+properties\actor_variables\{{ variable.group }}\valid_time_control_index=2
+properties\actor_variables\{{ variable.group }}\var_display_name={{ variable.display_name }}
+properties\actor_variables\{{ variable.group }}\var_name_level_type={{ variable.display_name }}
+properties\actor_variables\{{ variable.group }}\SmoothFilter\smooth_mode=0
+properties\actor_variables\{{ variable.group }}\VerticalRegrid\regrid_mode=no regrid

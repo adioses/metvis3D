@@ -1,0 +1,116 @@
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName=Sección {{ actor.name }} - {{ actor.effective_pressure_hpa }} hPa
+header\NWPMultiVarActor\numVariables={{ actor.fields | length }}
+{% for field in actor.fields %}
+{% with variable=field.variable, variable_index=loop.index0, contour_sets=1 if field.layer.type == 'line_contours' else 0 %}
+{% include "templates/actor_variable.conf.j2" %}
+{% endwith %}
+properties\actor_variables\{{ field.variable.group }}\render_mode={{ field.render_mode }}
+{% if field.layer.type == 'filled_contours' %}
+properties\actor_variables\{{ field.variable.group }}\transfer_function={{ field.layer.colourbar_name }}
+properties\actor_variables\{{ field.variable.group }}\use_transfer_function=true
+{% elif field.layer.type == 'line_contours' %}
+properties\actor_variables\{{ field.variable.group }}\contour%20set%20%231\enabled=true
+properties\actor_variables\{{ field.variable.group }}\contour%20set%20%231\labels_enabled=false
+properties\actor_variables\{{ field.variable.group }}\contour%20set%20%231\levels="[{{ field.layer.minimum_data }},{{ field.layer.maximum_data }},{{ field.layer.interval_data }}]"
+properties\actor_variables\{{ field.variable.group }}\contour%20set%20%231\thickness={{ field.layer.line_width }}
+properties\actor_variables\{{ field.variable.group }}\contour%20set%20%231\colour={{ field.layer.colour | qcolour }}
+properties\actor_variables\{{ field.variable.group }}\contour%20set%20%231\use_transfer_function=false
+properties\actor_variables\{{ field.variable.group }}\transfer_function=
+properties\actor_variables\{{ field.variable.group }}\use_transfer_function=false
+{% endif %}
+{% endfor %}
+properties\actor_enabled=true
+{% if actor.wind %}
+properties\Windbarbs\2d_arrows_outline_enabled=true
+properties\Windbarbs\3d_arrows_shadow_enabled=true
+properties\Windbarbs\automatic_scaling=false
+properties\Windbarbs\calm_glyphs_enabled=false
+properties\Windbarbs\discard_above_max=false
+properties\Windbarbs\discard_below_min=true
+properties\Windbarbs\glyph_colour={{ actor.wind.colour | qcolour }}
+properties\Windbarbs\glyph_distance_deg={{ actor.wind.spacing_degrees }}
+properties\Windbarbs\glyph_type=0
+properties\Windbarbs\head_size=0.08
+properties\Windbarbs\line_width={{ actor.wind.line_width }}
+properties\Windbarbs\max_length={{ actor.wind.max_length_degrees }}
+properties\Windbarbs\max_magnitude=50
+properties\Windbarbs\min_length={{ actor.wind.min_length_degrees }}
+properties\Windbarbs\min_magnitude=0
+properties\Windbarbs\outline_colour=@Variant(\0\0\0\x43\x1\xff\xff\0\0\0\0\0\0\0\0)
+properties\Windbarbs\outline_width=0.05
+properties\Windbarbs\pennant_tilt=9
+properties\Windbarbs\pivot_position=0
+properties\Windbarbs\restrict_glyph_distance_to_grid=true
+properties\Windbarbs\scale_with_magnitude=true
+properties\Windbarbs\scaling_factor=15
+properties\Windbarbs\scaling_sensitivity=1
+properties\Windbarbs\scaling_slope=0.017500000074505806
+properties\Windbarbs\vector_glyphs_enabled=true
+{% else %}
+properties\Windbarbs\vector_glyphs_enabled=false
+{% endif %}
+properties\border_lines\colour={{ scene.basemap.line_colour | qcolour }}
+properties\border_lines\enabled=false
+properties\border_lines\shape_file={{ scene.basemap.borders_file }}
+properties\border_lines\thickness=1
+properties\bounding_box=1
+properties\cast_shadows=false
+properties\coast_lines\colour={{ scene.basemap.line_colour | qcolour }}
+properties\coast_lines\enabled=false
+properties\coast_lines\shape_file={{ scene.basemap.coastlines_file }}
+properties\coast_lines\thickness=2
+properties\elevation={{ actor.effective_pressure_hpa }}
+properties\elevation_step_size=5
+properties\graticule\colour={{ scene.basemap.line_colour | qcolour }}
+properties\graticule\enabled=false
+properties\graticule\graticule_lats="[-90.,90.,5.]"
+properties\graticule\graticule_lons="[-180.,180.,10.]"
+properties\graticule\lat_labels="[-90.,90.,10.]"
+properties\graticule\lon_labels="[-180.,180.,20.]"
+properties\graticule\thickness=1
+properties\graticule\vertex_spacing=@Variant(\0\0\0\x1a?\xf0\0\0\0\0\0\0?\xf0\0\0\0\0\0\0)
+properties\label_properties\bbox_colour={{ scene.appearance.label_background_colour | qcolour }}
+properties\label_properties\bounding_box=true
+properties\label_properties\label_colour={{ scene.appearance.text_colour | qcolour }}
+properties\label_properties\label_size=16
+properties\label_properties\labels_enabled=true
+properties\label_properties\show_elevation_label=true
+{% if actor.wind %}
+properties\lat_component={{ actor.wind_v.uuid }}
+properties\lon_component={{ actor.wind_u.uuid }}
+{% endif %}
+properties\length_of_basis_vectors=0.01
+properties\receive_shadows=true
+properties\received_shadow_opacity=1
+properties\streambarbs\barb_spacing=5
+properties\streambarbs\barb_width=0.03999999910593033
+properties\streambarbs\coverage_grid_size=5
+properties\streambarbs\fade_out=true
+properties\streambarbs\line_color=@Variant(\0\0\0\x43\x1\xff\xff\x30\x30pp\xb3\xb3\0\0)
+properties\streambarbs\line_width=3
+properties\streambarbs\loop_detection=true
+properties\streambarbs\max_length=200
+properties\streambarbs\min_allowed_spacing=0.5
+properties\streambarbs\precompute_all_levels=false
+properties\streambarbs\seed_mode=0
+properties\streambarbs\spacing=2
+properties\streambarbs\step_size=1
+properties\streambarbs\streambarbs_enabled=false
+properties\streambarbs\transfer_function=
+properties\streambarbs\update_only_on_mouse_release=false
+properties\streambarbs\wind_barbs_enabled=false
+properties\sync_elevation_with=0
+properties\wire_frame_enabled=false
+
+[Metadata]
+actorConfigType=Horizontal cross-section
+
+[components]
+Bounding%20box\bottomPressure_hPa={{ scene.view_pressure.bottom_hpa }}
+Bounding%20box\horizontal2DCoords={{ area_variant }}
+Bounding%20box\topPressure_hPa={{ scene.view_pressure.top_hpa }}
+Bounding%20box\useBoundingBox={{ boxes[0].name }}

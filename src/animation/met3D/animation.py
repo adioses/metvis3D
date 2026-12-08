@@ -1,0 +1,313 @@
+"""Flujo desde el NetCDF estandarizado hasta el producto de Met.3D."""
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import fcntl
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import traceback
+from uuid import uuid4
+
+from jinja2 import TemplateError
+from netCDF4 import Dataset, num2date
+from PIL import Image
+import yaml
+
+from .horizontal import select_section_levels
+from .native import write_scene
+from .netcdf import prepare_visualization_data
+
+
+SOFTWARE = "met3d"
+RUNTIME_NAME = "{reference:%Y%m%d_%H}Z__{animation}__{scene}__{center}-{model}__{software}"
+
+
+def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
+    """Lee coordenadas, tiempos e insumos requeridos por los actores."""
+    with Dataset(netcdf_file, "r") as dataset:
+        if missing := {"forecast_date", "center", "model"} - set(dataset.ncattrs()):
+            raise ValueError(f"{netcdf_file.name}: faltan metadatos para identificar la corrida "
+                             f"({', '.join(sorted(missing))}).")
+        reference = datetime.fromisoformat(dataset.forecast_date)
+        reference = (reference.replace(tzinfo=timezone.utc) if reference.tzinfo is None
+                     else reference.astimezone(timezone.utc))
+        center, model = dataset.center.strip().lower(), dataset.model.strip().lower()
+        description = f"{center}-{model}, corrida {reference:%Y-%m-%d %H:%M UTC}, {netcdf_file.name}"
+        for actor in actors:
+            if actor["type"] == "surface_topography":
+                required_fields = [actor["field"]]
+            elif actor["type"] == "isosurface":
+                field = actor["field"]
+                required_fields = field["derived_from"].values() if "derived_from" in field else [field["name"]]
+                levels = dataset["lev"][:]
+                layer = actor["pressure"]
+                if layer["top_hpa"] < levels.min() or layer["bottom_hpa"] > levels.max():
+                    raise ValueError(f"{description}, campo {field['name']}: la capa "
+                                     f"{layer['bottom_hpa']:g}–{layer['top_hpa']:g} hPa excede "
+                                     f"los niveles disponibles ({levels.max():g}–{levels.min():g} hPa).")
+            else:
+                continue
+            for field_name in required_fields:
+                if field_name not in dataset.variables:
+                    raise ValueError(f"{description}: falta {field_name} para el actor {actor['type']}.")
+
+        time = dataset["time"]
+        valid_times = [value.replace(tzinfo=timezone.utc) for value in num2date(
+            time[:], time.units, calendar=getattr(time, "calendar", "standard"),
+            only_use_cftime_datetimes=False,
+        )]
+        longitude, latitude = dataset["longitude"][:], dataset["latitude"][:]
+        return {
+            "reference": reference, "center": center, "model": model, "valid_times": valid_times,
+            "description": description,
+            "area": {
+                "west": float(longitude.min()), "east": float(longitude.max()),
+                "south": float(latitude.min()), "north": float(latitude.max()),
+            },
+        }
+
+
+@contextmanager
+def lock_directory(directory: Path):
+    """Serializa operaciones sobre una carpeta compartida entre ejecuciones."""
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def prepare_run_data(netcdf_file: Path, runtime: Path, metadata: dict,
+                     preparation: dict, reuse_temporal: bool) -> Path:
+    """Valida el NetCDF anterior o da nombre definitivo al nuevo después del cierre."""
+    visualization_file = runtime / "visualization.nc"
+    preparing = visualization_file if reuse_temporal else runtime / "visualization-preparing.nc"
+
+    # La preparación abarca la corrida completa para compartirla entre los tres modos.
+    prepare_visualization_data(netcdf_file, preparing, preparation["variables"],
+                               metadata["valid_times"], preparation["surface_pressure"], reuse_temporal)
+    if not reuse_temporal:
+        preparing.replace(visualization_file)
+    return visualization_file
+
+
+def run_command(command: list[str], diagnostics: list[str], environment: dict | None = None) -> None:
+    """Recoge el diagnóstico de los procesos para un eventual informe de error."""
+    diagnostics.append(f"Comando: {shlex.join(command)}")
+    completed = subprocess.run(command, env=environment, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, errors="replace")
+    diagnostics.append(completed.stdout)
+    completed.check_returncode()
+
+
+def verify_frames(frames_directory: Path, valid_times: list[datetime], output: dict) -> list[Path]:
+    """Comprueba un PNG legible, de la resolución pedida, por cada plazo nativo."""
+    frames = sorted(frames_directory.glob("frame-FN*.png"))
+    if len(frames) != len(valid_times):
+        expected = ", ".join(time.strftime("%Y-%m-%dT%H%M%SZ") for time in valid_times)
+        captured = ", ".join(frame.name for frame in frames) or "ninguno"
+        raise RuntimeError(f"Se esperaban {len(valid_times)} fotogramas ({expected}). "
+                           f"Se capturaron {len(frames)} ({captured}).")
+    dimensions = output["width_px"], output["height_px"]
+    for frame, valid_time in zip(frames, valid_times):
+        if not frame.name.endswith(f"-{valid_time:%Y-%m-%dT%H%M%SZ}.png"):
+            raise RuntimeError(f"Se esperaba el plazo {valid_time}, se capturó {frame.name}.")
+        with Image.open(frame) as image:
+            if image.size != dimensions:
+                raise RuntimeError(f"{frame.name}: resolución {image.size}, se esperaba {dimensions}.")
+            image.verify()
+    return frames
+
+
+def deliver_products(products: list[tuple[Path, Path]]) -> None:
+    """Completa las copias en el destino antes de asignar los nombres públicos."""
+    directory = products[-1][1].parent
+    directory.mkdir(parents=True, exist_ok=True)
+    staged_products = []
+    for source, destination in products:
+        staged = directory / f".met3d-{uuid4().hex}.part"
+        shutil.copyfile(source, staged)
+        staged_products.append((staged, destination))
+    with lock_directory(directory):
+        for staged, destination in staged_products:
+            staged.replace(destination)
+
+
+def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
+                  mode: str, frame_hour: float | None, keep_temporal: bool,
+                  reuse_temporal: bool) -> int:
+    """Prepara y ejecuta una animación de Met.3D y entrega el resultado solicitado."""
+    config_file, netcdf_file = config_file.resolve(), netcdf_file.resolve()
+    stage = "lectura del YAML de animación"
+    output_directory = None
+    runtime = None
+    video_name = f"{config_file.stem}_{netcdf_file.stem}.mp4"
+    diagnostics = []
+
+    try:
+        # La carpeta de video también recibe el diagnóstico cuando ya se conoce.
+        animation = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+        output = animation["output"]
+        output_directory = (project_root / output["directory"]).resolve()
+        stage = "lectura del YAML de escena"
+        scene_file = project_root / animation["scene"]
+        scene = yaml.safe_load(scene_file.read_text(encoding="utf-8"))
+
+        stage = "lectura de la corrida NetCDF"
+        metadata = read_run(netcdf_file, animation["actors"])
+        identifiers = (animation["name"], scene["name"], metadata["center"], metadata["model"])
+        if any(not re.fullmatch(r"[a-zA-Z0-9_-]+", name) for name in identifiers):
+            raise ValueError("La animación, escena, centro y modelo requieren identificadores de letras, números, guion o guion bajo.")
+        video_identity = {
+            "reference": metadata["reference"], "animation": animation["name"], "scene": scene["name"],
+            "center": metadata["center"], "model": metadata["model"], "software": SOFTWARE,
+        }
+        runtime_name = RUNTIME_NAME.format(**video_identity)
+        stage = "selección del nombre de salida"
+        filename = output["filename"].format(**video_identity)
+        if Path(filename).name != filename or Path(filename).suffix != ".mp4":
+            raise ValueError(f"output.filename debe generar un nombre MP4 sin carpetas: {filename}.")
+        video_name = filename
+        print(f"Met.3D: {runtime_name}", flush=True)
+
+        stage = "preparación de datos de visualización"
+        preparation = animation.get("data_preparation")
+        if reuse_temporal and preparation is None:
+            raise ValueError("No hay un NetCDF de visualización reutilizable: esta animación lee directamente el NetCDF estandarizado.")
+
+        stage = "selección de plazos nativos"
+        valid_times = metadata["valid_times"]
+        step_seconds = int((valid_times[1] - valid_times[0]).total_seconds()) if len(valid_times) > 1 else 1
+        if mode == "frame":
+            matching_times = [time for time in valid_times
+                              if (time - metadata["reference"]).total_seconds() == frame_hour * 3600]
+            if not matching_times:
+                raise ValueError(f"{runtime_name}: el plazo +{frame_hour:g} h no existe en {netcdf_file.name}.")
+            requested_time = matching_times[0]
+            # El batch nativo parte del primer tiempo de la corrida.
+            valid_times = valid_times[:valid_times.index(requested_time) + 1]
+
+        stage = "preparación de la carpeta de trabajo"
+        runtime = project_root / ".runtime" / runtime_name
+        if runtime.is_symlink():
+            raise ValueError(f"La carpeta de trabajo {runtime} es un enlace simbólico.")
+        if not reuse_temporal:
+            if runtime.exists():
+                shutil.rmtree(runtime)
+            runtime.mkdir(parents=True)
+
+        stage = "preparación de datos de visualización"
+        visualization_file = netcdf_file
+        if preparation is not None:
+            visualization_file = prepare_run_data(netcdf_file, runtime, metadata, preparation, reuse_temporal)
+
+        if reuse_temporal:
+            # Validar el NetCDF antes de reemplazar los fotogramas y la sesión anteriores.
+            stage = "limpieza de los temporales anteriores"
+            for temporary in runtime.iterdir():
+                if temporary == visualization_file:
+                    continue
+                if temporary.is_dir() and not temporary.is_symlink():
+                    shutil.rmtree(temporary)
+                else:
+                    temporary.unlink()
+
+        stage = "selección de niveles y comprobación de secciones horizontales"
+        metadata["section_levels"] = select_section_levels(visualization_file, metadata, scene, animation["actors"])
+
+        stage = "preparación de sesión y actores"
+        actor_files = write_scene(runtime, visualization_file, scene, animation, metadata, valid_times,
+                                  step_seconds, mode != "open")
+
+        stage = "apertura de Met.3D" if mode == "open" else "captura de fotogramas con Met.3D"
+        executable = shutil.which("Met3D")
+        if executable is None:
+            raise RuntimeError("Met3D no está en el PATH del ambiente activo.")
+        environment = {**os.environ, "XDG_CONFIG_HOME": str(runtime / "config")}
+        if not environment.get("MET3D_BASE"):
+            installed_resources = Path(executable).resolve().parent.parent / "share" / "met3d"
+            if installed_resources.is_dir():
+                environment["MET3D_BASE"] = str(installed_resources)
+        command = [executable, "--datasets", str(runtime / "dataset.dataset.conf"),
+                   "--actors", ";".join(map(str, actor_files))]
+        if mode != "open":
+            command.extend(["--batch", str(runtime / "batch_mode.batch.conf")])
+            # Qt debe usar el servidor X virtual incluso en una sesión Wayland.
+            environment["QT_QPA_PLATFORM"] = "xcb"
+            command = [
+                "xvfb-run", "-a",
+                "--server-args=-screen 0 1920x1080x24 +extension GLX +render -noreset",
+                *command,
+            ]
+        print(f"Met.3D: {stage}.", flush=True)
+        run_command(command, diagnostics, environment)
+
+        if mode != "open":
+            stage = "comprobación de fotogramas"
+            frames = verify_frames(runtime / "frames", valid_times, output)
+            print(f"Met.3D: {len(frames)} fotogramas comprobados.", flush=True)
+            video_file = output_directory / video_name
+            if mode == "frame":
+                stage = "entrega del fotograma"
+                frame_file = video_file.with_name(f"{video_file.stem}_frame_{requested_time:%Y%m%d_%H%MZ}.png")
+                deliver_products([(frames[-1], frame_file)])
+                print(f"Fotograma: {frame_file}", flush=True)
+            else:
+                stage = "codificación del MP4 con FFmpeg"
+                prepared_video = runtime / video_name
+                run_command([
+                    "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+                    "-framerate", str(output["frames_per_second"]), "-pattern_type", "glob",
+                    "-i", str(runtime / "frames" / "frame-FN*.png"), "-c:v", output["video_codec"],
+                    "-pix_fmt", output["pixel_format"], "-movflags", "+faststart", str(prepared_video),
+                ], diagnostics)
+
+                products = []
+                if output.get("thumbnail", False):
+                    stage = "generación de la miniatura con FFmpeg"
+                    thumbnail = prepared_video.with_suffix(".jpg")
+                    run_command([
+                        "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-i", str(prepared_video),
+                        "-frames:v", "1", "-q:v", "2", "-update", "1", str(thumbnail),
+                    ], diagnostics)
+                    products.append((thumbnail, video_file.with_suffix(".jpg")))
+                stage = "entrega del video"
+                products.append((prepared_video, video_file))
+                deliver_products(products)
+                for _, destination in products:
+                    print(f"Entregado: {destination}", flush=True)
+
+        stage = "limpieza de la ejecución"
+        if keep_temporal:
+            print(f"Temporales conservados en {runtime}", flush=True)
+        else:
+            shutil.rmtree(runtime)
+    except (Exception, KeyboardInterrupt) as error:
+        expected = isinstance(error, (OSError, RuntimeError, ValueError, KeyError, TemplateError,
+                                      yaml.YAMLError, subprocess.CalledProcessError, KeyboardInterrupt))
+        title = "Falló la animación" if expected else "Ocurrió un error general en la animación"
+        summary = f"{title}. Etapa: {stage}. Error: {error or type(error).__name__}"
+        details = [summary, f"Configuración: {config_file}", f"NetCDF: {netcdf_file}"]
+        if runtime is not None and runtime.is_dir():
+            details.append(f"Temporales: {runtime}")
+        details.extend(("", traceback.format_exc(), *diagnostics))
+        if output_directory is not None:
+            try:
+                output_directory.mkdir(parents=True, exist_ok=True)
+                log_name = f"{Path(video_name).stem}.{uuid4().hex[:8]}.error.log"
+                error_file = output_directory / log_name
+                error_file.write_text("\n".join(details), encoding="utf-8")
+            except OSError as log_error:
+                print(f"No se pudo escribir el diagnóstico en {output_directory}: {log_error}", file=sys.stderr)
+            else:
+                print(f"{summary}\nDiagnóstico: {error_file}", file=sys.stderr)
+                return 130 if isinstance(error, KeyboardInterrupt) else 1
+        print("\n".join(details), file=sys.stderr)
+        return 130 if isinstance(error, KeyboardInterrupt) else 1
+    return 0
