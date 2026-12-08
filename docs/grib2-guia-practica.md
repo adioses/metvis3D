@@ -7,6 +7,11 @@ inspeccionar sus mensajes y convertir una corrida homogénea a NetCDF. Sirve
 tanto a quien incorpora una fuente como a quien mantiene el inventario, los
 remapeos y el conversor.
 
+Las reglas comunes y las pruebas por modelo se registran en
+[Estandarización de datos meteorológicos](../context/standardize.md). La
+preparación de los pares diarios de reanálisis se describe en
+[ERA5 de GRIB1 a NetCDF](era5-grib1.md).
+
 No sustituye la especificación GRIB2 ni reproduce catálogos completos de
 parámetros. Explica qué metadatos deben conservarse, qué tablas se requieren
 para interpretarlos y cuáles son convenciones del proyecto. Los catálogos
@@ -33,9 +38,8 @@ tiempo válido o grilla.
 
 ### Consideraciones de los archivos GRIB2
 
-La descripción anterior corresponde al formato GRIB2 general. Trabaja 
-con las salidas de modelos numéricos seleccionadas por el proyecto, 
-que cumplen estas propiedades de origen:
+El conversor de corridas se desarrolló para salidas de modelos numéricos
+con propiedades comunes de tiempo, grilla y nomenclatura.
 
 - cada archivo contiene todos los campos de un único tiempo válido y todos sus
   mensajes comparten la misma grilla;
@@ -44,10 +48,10 @@ que cumplen estas propiedades de origen:
 - los niveles y las variables permanecen durante toda la corrida. Los campos
   persistentes aparecen en todos los tiempos; los acumulados pueden aparecer
   desde el segundo tiempo y algunos campos sólo aparecen en el primero;
-- `short_name`, obtenido con `-names ncep`, es único para la terna
-  disciplina-categoría-parámetro. Las diferencias entre campos con un mismo
-  nombre breve sólo pueden corresponder a superficie vertical o proceso
-  estadístico.
+- la nomenclatura se basa en `short_name`, obtenido con `-names ncep`,
+  junto con la firma, la superficie vertical y el proceso estadístico.
+  Los nombres de salida deben quedar diferenciados después de aplicar los
+  remapeos.
 
 Estas propiedades permiten inspeccionar el primer mensaje de cada archivo para
 validar su tiempo y grilla, sin repetir consultas equivalentes para sus demás
@@ -151,7 +155,8 @@ La definición vertical está en la sección 4 y no es sólo un sufijo. La Tabla
 | 100 | Superficie isobárica, en Pa. | 500mb |
 | 101 | Nivel medio del mar. | mean sea level / msl |
 | 103 | Altura especificada sobre el suelo, en m. | 2 m above ground |
-| 151 | Profundidad bajo tierra, en m. | nivel de suelo |
+| 106 | Profundidad bajo la superficie terrestre, en m. | profundidad de suelo |
+| 151 | Nivel numérico de suelo. | nivel de suelo |
 
 La salida de g2ctl/WGRIB2 puede representar una o dos superficies. El bloque
 vertical crudo se debe conservar. El patrón habitual tipo,valor aparece, por
@@ -166,9 +171,11 @@ La exploración de IFS confirmó mensajes 1,,,8, incluso para parámetros locale
 Por eso clm no basta para recuperar la semántica vertical; el inventario debe
 guardar el bloque vertical completo.
 
-El conversor actual reconoce niveles isobáricos por textos como 500mb y los
-agrupa sobre lev. Las demás superficies se mantienen como campos de superficie
-hasta que una regla explícita justifique otra estructura.
+El conversor reconoce los niveles isobáricos por `surface_type == 100`, extrae
+la presión del bloque vertical en Pa y la convierte a hPa para el eje `lev`.
+Los grupos no isobáricos con una única descripción vertical se escriben sin
+eje `lev`. Los grupos con varias descripciones verticales que requieren otro
+eje, como ciertas capas de suelo, quedan fuera del esquema.
 
 ## 7. Tiempo y procesamiento estadístico
 
@@ -189,8 +196,10 @@ Ese cuarto componente es el **tipo de procesamiento estadístico**, no el
 indicador de tabla local. Cuando no hay procesamiento se observa none y el
 cuarto componente puede no existir.
 
-Se conservan none, ave, acc, max y min para no confundir campos instantáneos
-con campos que sintetizan un periodo.
+El NetCDF registra el tipo de proceso en `statistical_process`, con
+`instantanea` para `none`. El eje `time` representa el tiempo válido. Para
+recuperar el inicio y el fin del intervalo de un campo estadístico, se debe
+consultar el GRIB de origen.
 
 ## 8. Herramientas empleadas
 
@@ -229,6 +238,15 @@ values tiene forma (ny, nx). Las coordenadas devueltas tienen la misma
 geometría y son la referencia espacial: no se deduce una proyección sólo desde
 nx por ny.
 
+### Máscara de celdas ausentes con ecCodes
+
+El conversor conserva todas las celdas de un mensaje cuando ecCodes indica
+`numberOfMissing == 0`. Si el mensaje declara ausentes, el conversor lee el
+bitmap original con ecCodes, lo ordena según la grilla y escribe enmascaradas
+las celdas indicadas. Así preserva valores válidos cercanos al marcador
+`missingValue`. Si el mensaje declara ausentes y carece de bitmap, la
+conversión se detiene.
+
 ### ecCodes: parámetros ECMWF
 
 scripts/inspect_ecmwf_parameter.py consulta las definiciones locales instaladas
@@ -242,14 +260,19 @@ condiciones coinciden con el mensaje real.
 
 ## 9. Inventario de MetVis3D
 
-El inventario de diagnóstico tiene una fila por mensaje y conserva datos
-suficientes para repetir una revisión sin inferir semántica desde abreviaturas.
-El conversor usa el contrato de las salidas de modelo para separar esa tarea de
-la escritura: valida metadatos con el primer mensaje de cada archivo, define
-las variables con el primer, segundo y último archivo, y vuelve a consultar el
-inventario de cada archivo al asociar sus mensajes con PyGRIB.
+El conversor revisa el primer mensaje de cada archivo para validar la corrida,
+define las variables a partir del primer, segundo y último archivo y consulta
+el inventario de cada archivo al asociar sus mensajes con PyGRIB.
 
-| Grupo | Datos que se deben preservar |
+El [reporte Markdown](../scripts/report_grib2_inventory.py) usa la misma
+validación y el mismo muestreo. Resume los grupos de variables detectados,
+las estructuras verticales admitidas y los parámetros locales con su estado
+de remapeo. La columna `Variable g2ctl` muestra el nombre de agrupación
+previo al remapeo y a la normalización final. Para inspeccionar un mensaje
+concreto y recuperar su intervalo o subcentro, consulte el inventario crudo
+y las cabeceras GRIB2.
+
+| Grupo | Datos para una revisión detallada |
 |---|---|
 | Procedencia | Archivo, posición de mensaje y stdout crudo o referencia reproducible. |
 | Tiempo | Referencia, tiempo válido e intervalo cuando exista. |
@@ -268,9 +291,8 @@ WGRIB2 entrega siempre una descripción con unidades en estas fuentes. Cuando
 la unidad es `[-]`, se conserva como el indicador explícito de una cantidad sin
 unidad física, no como falta de metadato.
 
-Los inventarios exploratorios, CSV, tiempos y stdout crudo viven en
-outputs/grib2-analysis/. Son evidencia de una ejecución, no una definición
-normativa.
+La ruta del reporte se elige con `--output`. Para inventarios exploratorios
+se usa habitualmente `outputs/grib2-analysis/`.
 
 ## 10. Parámetros locales y remapeos
 
@@ -288,11 +310,12 @@ Para proponer o revisar un remapeo se requiere:
 6. Nombre, unidades, descripción y paramId del centro cuando corresponda.
 7. Nombre final, factor y desplazamiento aprobados.
 
-config/grib2-definitions.yaml es el único lugar donde el conversor actual
-aplica remapeos. Hoy las reglas ECMWF se identifican por centro y firma. El
-inventario enriquecido permitirá evaluar si una regla necesita tabla local,
-estadística o definición vertical. Sin regla aprobada, se conserva procedencia,
-se advierte y no se atribuye significado por analogía.
+El conversor lee las reglas de
+[`config/grib2-definitions.yaml`](../config/grib2-definitions.yaml) según el
+centro configurado y la firma del parámetro. Para un campo local sin regla
+en un centro distinto de NCEP, conserva la interpretación que entrega
+WGRIB2 y emite una advertencia. La interpretación debe corroborarse con las
+tablas de origen antes de usar ese campo.
 
 ## 11. De mensaje GRIB2 a nombre NetCDF
 
@@ -323,15 +346,17 @@ construye el nombre final. En la implementación vigente:
   pueden recibirse en minúsculas; la normalización final permite detectar una
   definición local incorrecta que colisione con otra variable.
 
-Estas convencions se tomaron del script g2ctl de NCEP, no nombres universales GRIB2. 
-Una colisión quepersista tras estas reglas detiene la conversión. La semántica 
-temporal de losacumulados, promedios, máximos y mínimos se conserva como viene 
-de la fuente; el conversor no la redefine.
+Estas convenciones proceden del script g2ctl de NCEP. Si persiste una colisión
+tras aplicar las reglas, la conversión se detiene. Los campos estadísticos
+se escriben con los valores del intervalo original, aplicando los remapeos
+de unidades cuando corresponde.
 
 ## 12. Contrato de salida NetCDF
 
-Una corrida homogénea genera un único NetCDF. No se crean productos parciales
-por variable o por tiempo, ni se sobrescribe una salida existente.
+Cada conversión completada entrega un NetCDF por corrida. El conversor de
+pronóstico escribe directamente en la ruta final y rechaza una salida
+existente. Si la escritura se interrumpe, esa ruta puede contener un NetCDF
+incompleto.
 
 ~~~
 time                         tiempos válidos

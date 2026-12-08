@@ -9,36 +9,16 @@ Preparar datos meteorológicos de modelos numéricos, generar visualizaciones
 proyecto son: estandarización de datos, visualización/animación, plataforma
 web piloto e integración/documentación del flujo.
 
-## Acuerdos sobre estandarización
-
-- `data/raw` es una fuente de solo lectura. No modificar, renombrar ni mover
-  GRIB originales desde procesos del proyecto.
-- Cada modelo y corrida produce un único NetCDF final, no NetCDF parciales por
-  variable ni por tiempo.
-- Las dimensiones canónicas son `time`, `lev`, `latitude` y `longitude`.
-  Superficie usa `(time, latitude, longitude)` y presión usa
-  `(time, lev, latitude, longitude)`.
-- Conservar los niveles verticales nativos de cada modelo; `lev` usa niveles
-  isobáricos descendentes en `millibars`.
-- El área de recorte usa `(west, south, east, north)` en `-180..180`, debe
-  estar contenida en el dominio y no puede cruzar el antimeridiano.
-- No interpolar ni remuestrear. Sólo aplicar transformaciones declaradas
-  explícitamente en `config/grib2-definitions.yaml`.
-
 ## Herramientas y ejecución
 
-- Desarrollo local: Docker Compose y la imagen Micromamba definida en `Dockerfile`.
-- Despliegue HPC: el mismo `environment.yml` mediante Miniconda/Conda, sin depender de Docker.
-- Jupyter Lab sirve para explorar o ajustar parámetros. La lógica operativa
-  debe residir en `src/` y configuraciones YAML versionables, no solamente en
-  notebooks.
+- Despliegue HPC: el mismo `environment.yml` mediante Miniconda/Conda
 - `src/standardize/grib2_to_netcdf.py` contiene el conversor operativo
   `Grib2ToNetCDF`: WGRIB2 inventaría metadatos, PyGRIB lee coordenadas y
   matrices, y NetCDF4 escribe la salida.
 - `scripts/report_grib2_inventory.py` genera los reportes de inventario GRIB2
   y remapeos.
-- ParaView y Blender consumen plantillas y parámetros configurables. Sus datos
-  temporales pertenecen a `paraview/render_data` o `paraview/render_cache`.
+- Los softwares para generan videos son met3d y paraview, paraview todavia 
+  esta esquematizado pero aún falta desarrollar
 
 ## Estilo de código científico
 

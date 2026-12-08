@@ -4,13 +4,17 @@
 
 Este documento explica cómo se identifica la cantidad meteorológica de un
 mensaje GRIB2 y reúne los rangos publicados por NCEP para detectar códigos
-reservados y códigos reservados para uso local. Es una referencia para el
-inventario y para investigar equivalencias entre centros; no define todavía
-la configuración YAML ni implementa el conversor.
+reservados y códigos reservados para uso local. Sirve para interpretar
+inventarios y validar equivalencias entre centros. Las reglas que usa el
+conversor se declaran en
+[`config/grib2-definitions.yaml`](../config/grib2-definitions.yaml).
 
-La fuente del catálogo es la [Code Table 4.2 de NCEP/NOAA](https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_table4-2.shtml), revisada por NCEP el 18 de septiembre de 2025. Las
-tablas de un centro pueden cambiar con el tiempo, por lo que la fecha de la
-referencia debe conservarse al derivar una configuración operativa.
+El [índice de la tabla 4.2 de NCEP/NOAA](https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_table4-2.shtml)
+consultado para las categorías indica una revisión del 1 de diciembre de
+2026. El resumen de rangos de parámetros conserva la consulta anterior de
+septiembre de 2025. Cada subtabla lleva su propia fecha de revisión. Al
+documentar una equivalencia, registre la subtabla consultada y contraste
+también la versión de tabla declarada por el mensaje.
 
 ## Identidad de una cantidad meteorológica
 
@@ -43,9 +47,9 @@ definiciones que conoce. Ese nombre es una presentación útil, no reemplaza la
 identidad GRIB2 completa. En particular, un código local del mismo número puede
 tener un significado diferente cuando proviene de otro centro.
 
-## Estados que debe reconocer el inventario
+## Estados para interpretar un código
 
-| Estado | Significado | Tratamiento de análisis futuro |
+| Estado | Significado | Revisión al interpretar el inventario |
 |---|---|---|
 | Definido | La tabla publica la categoría o parámetro. | Puede investigarse y seleccionarse por su firma completa. |
 | Reservado | La tabla marca el código como reservado. | Advertir e investigar; no atribuir significado físico. |
@@ -69,7 +73,7 @@ Las “categorías con tabla” son las que el índice enlaza explícitamente.
 | 3 | Teledetección satelital | 0–6 | 7–191 | 192–254 | NCEP también publica 3-192 como asignación local. |
 | 4 | Meteorología espacial | 0–10 | 11–191 | 192–254 | |
 | 10 | Oceanográficos | 0–4, 191 | 5–190 | 192–254 | |
-| 20 | Impactos sanitarios y socioeconómicos | 0–5 | 6–191 | 192–254 | |
+| 20 | Impactos sanitarios y socioeconómicos | 0–6 | 7–191 | 192–254 | El índice incluye el sector agrícola en la categoría 6. |
 | 191 | Parámetros computacionales | 0 | 1–191 | 192–254 | |
 
 Esta relación no clasifica disciplinas que no aparecen en el índice de NCEP.
@@ -208,19 +212,26 @@ WGRIB2 conoce de NCEP. Para ECMWF u otro centro, una coincidencia dentro de un
 rango local requiere consultar documentación del centro y, sólo después,
 registrar una equivalencia explícita en YAML.
 
-## Implicación para las advertencias futuras
+## Detección y remapeos en el conversor
 
-La documentación permite definir la siguiente política de inventario, que aún
-debe aprobarse al diseñar el conversor:
+El conversor marca una firma como local cuando su disciplina está entre las
+configuradas en `local_definitions_reserved` y su categoría o número de
+parámetro está entre 192 y 254. La detección se aplica a las disciplinas
+`0, 1, 2, 3, 4, 10`. La clasificación de códigos reservados, ausentes o sin
+publicar requiere consultar las tablas correspondientes.
 
-1. Informar una categoría reservada, local o no publicada.
-2. Informar un parámetro reservado o local.
-3. Si la firma es local y el centro no es NCEP, buscar una equivalencia
-   configurada por centro, versión de tabla local, disciplina, categoría,
-   parámetro, nivel y procesamiento temporal.
-4. Si no existe esa equivalencia, emitir una advertencia que preserve todos
-   esos metadatos y no renombrar ni convertir el campo por inferencia.
+La búsqueda de un remapeo usa el centro configurado y la firma
+`disciplina-categoría-parámetro`. El adaptador ERA5 superpone las reglas
+específicas de `era5` a las del centro y aplica las correspondientes a las
+firmas presentes. Cada regla define nombre, unidades, descripción, factor y
+desplazamiento. Si una firma local de un centro distinto de NCEP carece de
+regla, el conversor emite una advertencia y conserva la definición que
+entrega WGRIB2.
 
-La advertencia identifica una necesidad de revisión científica; no demuestra
-por sí misma que el mensaje sea erróneo ni que deba recibir una equivalencia.
-
+La misma firma puede requerir interpretaciones distintas según el mensaje.
+Antes de incorporar una regla, confirme el centro originador, el subcentro,
+las versiones de tabla, la definición vertical y el tipo e intervalo del
+procesamiento estadístico. Si una equivalencia depende de alguno de esos
+metadatos, debe comprobarse que todos los mensajes a los que se aplicará la
+regla sean compatibles. La firma y el centro configurado son las claves que
+usa la implementación para elegirla.
