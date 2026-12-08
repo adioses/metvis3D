@@ -421,6 +421,8 @@ class Grib2ToNetCDF:
         # Añadiendo los remappings
         for key, remapping in self.remappings.items():
             id_key = variables['parameter_signature'] == key
+            if not id_key.any():
+                continue
             old_name = variables.loc[id_key, "short_name"].iloc[0]
             variables.loc[id_key, 'units'] = remapping['units']
             variables.loc[id_key, 'short_name'] = remapping['name']
