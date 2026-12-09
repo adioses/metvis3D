@@ -11,7 +11,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 import numpy as np
 import yaml
 
-from .colour_bands import assign_fill_limits, read_colour_bands
+from .colour_bands import assign_fill_limits, encode_met3d_rgb_colour, read_colour_bands
 
 
 NATIVE_DIRECTORY = Path(__file__).resolve().parent
@@ -98,14 +98,25 @@ def prepare_filled_contours(actor: dict, fields: dict, scene: dict) -> None:
     title_position = qt_bytes(struct.pack(">I2d", 26, x, y + spacing))
     title = legend.get("title", f"{actor['name']} [{palette['units']}]")
     labels = [{"text": title, "position": f"@Variant({title_position})"}]
+    tick_values = legend.get("tick_values")
+    if tick_values is not None and set(tick_values) - {band["lower"] for band in bands if band["lower"] is not None}:
+        raise ValueError(f"{description}: las marcas de leyenda deben coincidir con límites inferiores de las bandas.")
+    high_values_at_top = legend.get("high_values_at_top", False)
+    label_x = x + width + legend["label_spacing"]
     assign_fill_limits(bands, scale, actor.get("interpolation_center"), description)
     for index, band in enumerate(bands):
-        row_y = y - index * spacing
+        row = len(bands) - 1 - index if high_values_at_top else index
+        row_y = y - row * spacing
         band["legend_rectangle"] = qt_legend_rectangle(
             {"x": x, "y": row_y, "width": width, "height": height}, description)
-        label_x = x + width + legend["label_spacing"]
-        label_position = qt_bytes(struct.pack(">I2d", 26, label_x, row_y - height / 2))
-        labels.append({"text": band["label"], "position": f"@Variant({label_position})"})
+        if tick_values is None:
+            label_position = qt_bytes(struct.pack(">I2d", 26, label_x, row_y - height / 2))
+            labels.append({"text": band["label"], "position": f"@Variant({label_position})"})
+        elif band["lower"] in tick_values:
+            boundary_y = row_y - height if high_values_at_top else row_y
+            label_position = qt_bytes(struct.pack(">I2d", 26, label_x, boundary_y))
+            label = band["label"] if band["extend_above"] else f"{band['lower']:g}"
+            labels.append({"text": label, "position": f"@Variant({label_position})"})
         if not draped:
             band["variable"] = qt_actor_variable(fields["fill"], "surface")
         band["transfer_function"] = f"{actor['name']} - banda {band['index']:02d}"
@@ -212,12 +223,14 @@ def prepare_dvr_colourbar(definition: dict, volume_name: str, actors: list[dict]
         threshold, visible = style["threshold"], style["visible"]
         if not isfinite(threshold) or visible not in ("below", "above"):
             raise ValueError(f"{description}: el corte requiere un umbral finito y visible: below o above.")
-        # El raycaster incluye ambos extremos y compara en float32. Desplazar el corte un valor representable.
+        # Una rampa transparente empieza en el umbral exacto, con alfa cero.
+        # Con opacidad constante, excluir el umbral con el siguiente float32 visible.
         if visible == "below":
             minimum = style["minimum"]
             maximum = float(np.nextafter(np.float32(threshold), np.float32(-np.inf)))
         else:
-            minimum = float(np.nextafter(np.float32(threshold), np.float32(np.inf)))
+            minimum = (threshold if "colour_rgb" in style
+                       else float(np.nextafter(np.float32(threshold), np.float32(np.inf))))
             maximum = style["maximum"]
         if not all(isfinite(value) for value in (minimum, maximum)) or minimum >= maximum:
             raise ValueError(f"{description}: el corte {threshold:g} deja un rango de color inválido.")
@@ -226,9 +239,45 @@ def prepare_dvr_colourbar(definition: dict, volume_name: str, actors: list[dict]
             "minimum_data": minimum, "maximum_data": maximum, "value_scale": 1,
             "extend_below_min": visible == "below", "extend_above_max": visible == "above",
         }
+        if "colour_rgb" in style:
+            rgb = style["colour_rgb"]
+            if visible != "above" or len(rgb) != 3 or any(type(value) is not int or not 0 <= value <= 255 for value in rgb):
+                raise ValueError(f"{description}: la rampa creciente requiere visible: above y un color RGB de 0 a 255.")
+            scale["colour_xyz"] = encode_met3d_rgb_colour(rgb)
     return {
         **scale, "opacity": opacity, "colour_steps": steps,
         "colourbar_rectangle": qt_legend_rectangle(style["legend_position"], description),
+    }
+
+
+def prepare_accumulation_note(note: dict, reference: datetime, suffix: str = "") -> dict:
+    """Rotula el inicio del acumulado y el NoData de la inicialización."""
+    position = note["position"]
+    encoded_position = qt_bytes(struct.pack(">I2d", 26, position["x"], position["y"]))
+    return {
+        **note, "position_variant": f"@Variant({encoded_position})",
+        "text": f"Precipitación desde {reference:%Y-%m-%d %H UTC} | +0 sin dato de lluvia{suffix}",
+    }
+
+
+def prepare_surface_shading(shading: dict, reference: datetime, description: str) -> dict:
+    """Prepara la transferencia de lluvia y el texto de su período de acumulación."""
+    minimum, maximum = shading["minimum"], shading["maximum"]
+    opacity, steps = shading["opacity"], shading["colour_steps"]
+    if shading["accumulation"] != "since_forecast_initialization":
+        raise ValueError(f"{description}: se requiere precipitación acumulada desde la inicialización.")
+    if shading["transparent_zero"] is not False:
+        raise ValueError(f"{description}: el pseudocolor de precipitación requiere transparent_zero: false.")
+    if not (0 <= minimum < maximum and isfinite(maximum) and 0 <= opacity <= 1
+            and type(steps) is int and steps >= 2):
+        raise ValueError(f"{description}: rango, opacidad o número de pasos inválidos para la precipitación.")
+    return {
+        **shading,
+        "minimum_data": minimum, "maximum_data": maximum, "value_scale": 1,
+        "extend_below_min": True, "extend_above_max": True,
+        "colourbar_rectangle": qt_legend_rectangle(shading["legend_position"], description),
+        "variable": qt_actor_variable(shading["field"], "surface"),
+        "note": prepare_accumulation_note(shading["note"], reference, f" | Color saturado >= {maximum} mm"),
     }
 
 
@@ -366,7 +415,7 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
         elif actor_type in ("filled_contours", "surface_filled_contours"):
             prepare_filled_contours(actor, metadata["filled_contour_fields"][actor["name"]], scene)
             if actor_type == "surface_filled_contours":
-                # La transferencia de la primera muestra de la leyenda identifica la paleta en el shader.
+                # La transferencia de la primera banda identifica la paleta en el shader.
                 marker = -1_000_000.0 - index * 2
                 first_band = actor["bands"][0]
                 first_band.update(transfer_minimum=marker, transfer_maximum=marker + 1)
@@ -375,6 +424,9 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
             native_actors.extend(("colour_band", f"{index:02d}_colour_band_{band['index']:02d}", band)
                                  for band in actor["bands"])
             native_actors.append(("band_legend", f"{index:02d}_band_legend", actor))
+            if note := actor.get("accumulation_note"):
+                native_actors.append(("accumulation_note", f"{index:02d}_accumulation_note",
+                                      prepare_accumulation_note(note, metadata["reference"])))
         elif actor_type == "wind_particles":
             prepare_wind_particles(actor, boxes, area, metadata, step_seconds, scene["view_pressure"])
         elif actor_type == "horizontal_section":
@@ -412,6 +464,11 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
                                         "render_mode": render_mode})
         elif actor_type == "surface_topography":
             actor["variable"] = qt_actor_variable(actor["field"], "surface")
+            if shading := actor.get("shading"):
+                description = f"{metadata['description']}, {shading['field']} sobre {actor['field']}"
+                actor["shading"] = prepare_surface_shading(shading, metadata["reference"], description)
+                native_actors.append(("colourbar", f"{index:02d}_surface_colourbar", actor["shading"]))
+                native_actors.append(("accumulation_note", f"{index:02d}_accumulation_note", actor["shading"]["note"]))
         elif actor_type == "valid_time":
             position = actor["position"]
             encoded_position = qt_bytes(struct.pack(">I2d", 26, position["x"], position["y"]))

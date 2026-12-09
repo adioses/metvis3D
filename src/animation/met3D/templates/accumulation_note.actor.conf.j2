@@ -1,0 +1,20 @@
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName=Periodo de acumulación de precipitación
+header\TextActor\num_texts=1
+properties\Text%201\text={{ actor.text }}
+properties\Text%201\Font={{ actor.font }}
+properties\Text%201\font_size={{ actor.font_size }}
+properties\Text%201\font_colour={{ scene.appearance.text_colour | qcolour }}
+properties\Text%201\bbox_enabled=true
+properties\Text%201\bbox_colour={{ scene.appearance.label_background_colour | qcolour }}
+properties\Text%201\coordinate_space=0
+properties\Text%201\anchor=5
+properties\Text%201\position={{ actor.position_variant }}
+properties\Text%201\enabled=true
+properties\actor_enabled=true
+
+[Metadata]
+actorConfigType=Text

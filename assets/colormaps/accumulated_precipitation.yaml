@@ -1,0 +1,27 @@
+# Precipitación acumulada hasta +120 h, en mm de lámina de agua.
+name: accumulated_precipitation
+units: mm
+intervals: left_closed_right_open
+bands:
+  - {lower: null, upper: 1, hex: '#FFFFFF', opacity: 0}
+  - {lower: 1, upper: 2, hex: '#B4EEF8', opacity: 0.6}
+  - {lower: 2, upper: 5, hex: '#95D2FA', opacity: 0.6}
+  - {lower: 5, upper: 10, hex: '#78B8FA', opacity: 0.6}
+  - {lower: 10, upper: 15, hex: '#3B95F5', opacity: 0.6}
+  - {lower: 15, upper: 20, hex: '#1E6DEB', opacity: 0.6}
+  - {lower: 20, upper: 25, hex: '#1363D2', opacity: 0.6}
+  - {lower: 25, upper: 30, hex: '#0E9F0E', opacity: 0.6}
+  - {lower: 30, upper: 40, hex: '#28BD28', opacity: 0.6}
+  - {lower: 40, upper: 50, hex: '#50EF50', opacity: 0.6}
+  - {lower: 50, upper: 60, hex: '#73EF73', opacity: 0.6}
+  - {lower: 60, upper: 75, hex: '#B4F9AA', opacity: 0.6}
+  - {lower: 75, upper: 90, hex: '#FFF9AA', opacity: 0.6}
+  - {lower: 90, upper: 105, hex: '#FFE878', opacity: 0.6}
+  - {lower: 105, upper: 120, hex: '#FFC03B', opacity: 0.6}
+  - {lower: 120, upper: 135, hex: '#FF9F00', opacity: 0.6}
+  - {lower: 135, upper: 150, hex: '#FF5F00', opacity: 0.6}
+  - {lower: 150, upper: 175, hex: '#FF3100', opacity: 0.6}
+  - {lower: 175, upper: 200, hex: '#E01300', opacity: 0.6}
+  - {lower: 200, upper: 250, hex: '#A40100', opacity: 0.6}
+  - {lower: 250, upper: 300, hex: '#870300', opacity: 0.6}
+  - {lower: 300, upper: null, hex: '#643B32', opacity: 0.6}

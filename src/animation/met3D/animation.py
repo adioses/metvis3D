@@ -46,6 +46,14 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
         for index, actor in enumerate(actors, 1):
             if actor["type"] == "surface_topography":
                 required_fields = [actor["field"]]
+                if shading := actor.get("shading"):
+                    field_name = shading["field"]
+                    if field_name not in dataset.variables:
+                        raise ValueError(f"{description}: falta {field_name} para colorear la topografía.")
+                    field = dataset[field_name]
+                    if (field.dimensions != ("time", "latitude", "longitude")
+                            or getattr(field, "statistical_process", "") != "acc"):
+                        raise ValueError(f"{description}: {field_name} requiere precipitación acumulada de superficie.")
             elif actor["type"] in ("filled_contours", "surface_filled_contours"):
                 name, field = actor["name"], actor["field"]
                 layer_description = f"{description}, relleno {name}"
@@ -61,6 +69,9 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
                 variable, units = dataset[field_name], field["units"]
                 if variable.dimensions != ("time", "latitude", "longitude") or getattr(variable, "units", "") != units:
                     raise ValueError(f"{layer_description}: {field_name} requiere dimensiones de superficie y unidades {units}.")
+                statistical_process = field.get("statistical_process")
+                if statistical_process is not None and getattr(variable, "statistical_process", None) != statistical_process:
+                    raise ValueError(f"{layer_description}: {field_name} requiere statistical_process={statistical_process}.")
                 fill_name = field_name
                 if "interpolation_center" in actor:
                     fill_name = f"{field_name}_centered_{index}"

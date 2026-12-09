@@ -7,10 +7,10 @@ properties\actor_enabled=true
 properties\clamp_hcl_colours=true
 properties\colourmap_transformation=0
 properties\colourmap_transformation_base=5
-properties\colourmap_type={{ 2 if 'colourmap' in actor else 0 }}
+properties\colourmap_type={{ 1 if 'colour_xyz' in actor else 2 if 'colourmap' in actor else 0 }}
 properties\extend_above_max={{ actor.extend_above_max | lower }}
 properties\extend_below_min={{ actor.extend_below_min | lower }}
-{% if 'colourmap' not in actor %}
+{% if 'colourmap' not in actor and 'colour_xyz' not in actor %}
 properties\hcl\alpha_1={{ actor.get('opacity', 1) }}
 properties\hcl\alpha_2={{ actor.get('opacity', 1) }}
 properties\hcl\chroma_1={{ actor.chroma }}
@@ -55,3 +55,18 @@ properties\wire_frame_enabled=false
 
 [Metadata]
 actorConfigType=Transfer function scalar to colour (colour map)
+{% if 'colour_xyz' in actor %}
+
+[TransferFunction1D]
+colourNode\size=2
+colourNode\1\position=0
+colourNode\1\colour={{ actor.colour_xyz }}
+colourNode\2\position=1
+colourNode\2\colour={{ actor.colour_xyz }}
+alphaNode\size=2
+alphaNode\1\position=0
+alphaNode\1\alpha=0
+alphaNode\2\position=1
+alphaNode\2\alpha={{ actor.opacity }}
+colourSpaceForColourNodeInterpolation=rgb
+{% endif %}

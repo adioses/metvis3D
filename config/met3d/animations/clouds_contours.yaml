@@ -1,0 +1,101 @@
+# Variante provisional de nubosidad con precipitación acumulada por bandas sobre el relieve.
+name: clouds_contours
+scene: config/met3d/scenes/south_america_reimplementation.yaml
+domain: scene
+
+data_preparation:
+  surface_pressure: pressfc
+  variables:
+    pressfc: {units: Pa, mask_below_surface: false}
+    apcpsfc: {units: kg/m^2, mask_below_surface: false}
+    tcdcprs: {units: '%', mask_below_surface: true}
+    ugrdprs: {units: m/s, mask_below_surface: true}
+    vgrdprs: {units: m/s, mask_below_surface: true}
+
+actors:
+  - type: basemap
+  - type: volume_frame
+    tick_levels_hpa: [1000, 900, 800, 700, 600, 500, 400, 300, 250, 200]
+  - type: surface_filled_contours
+    name: Precipitación acumulada
+    topography_field: pressfc
+    geographic_lines: [170, 184, 194, 255]
+    field: {name: apcpsfc, units: kg/m^2, statistical_process: acc}
+    colourmap_file: assets/colormaps/accumulated_precipitation.yaml
+    # 1 kg/m² de agua equivale a 1 mm. Se conservan los valores originales.
+    value_scale: 1.0
+    legend:
+      title: 'Lluvia acum. [mm]'
+      position: {x: 0.m, y: 0.68, width: 0.035, height: 0.048}
+      row_spacing: 0.048
+      label_spacing: 0.012
+      font: DejaVu Sans
+      font_size: 20
+      high_values_at_top: true
+      tick_values: [1, 5, 10, 25, 50, 75, 120, 150, 200, 300]
+    accumulation_note:
+      position: {x: 0.0, y: -0.92}
+      font: DejaVu Sans
+      font_size: 28
+  - type: horizontal_section
+    name: wind_925
+    pressure_hpa: 925.0
+    level_selection: exact
+    layers:
+      - type: wind_barbs
+        wind_u: ugrdprs
+        wind_v: vgrdprs
+        spacing_degrees: 2.0
+        min_length_degrees: 0.1
+        max_length_degrees: 0.75
+        line_width: 0.04
+        colour: [0, 0, 127, 255]
+  - type: volume
+    name: Cobertura nubosa 3D
+    render_mode: dvr
+    field: {name: tcdcprs}
+    pressure: {bottom_hpa: 1000.0, top_hpa: 100.0}
+    style:
+      ray_step_size: 0.03
+      threshold: 20.0
+      visible: above
+      maximum: 100.0
+      opacity: 0.18
+      # Gris sRGB de la receta vigente, equivalente a L* = 92.
+      colour_rgb: [232, 232, 232]
+      colour_steps: 256
+      colourbar_name: 'Cobertura nubosa [%]'
+      label: 'Cobertura nubosa [%]'
+      label_size: 20
+      tick_labels: 5
+      tick_marks: 5
+      legend_position: {x: -0.92, y: 0.68, width: 0.035, height: 0.5}
+  - type: valid_time
+    text_prefix: 'Válido:'
+    text_suffix: UTC
+    font: DejaVu Sans
+    font_size: 32
+    position: {x: 0.0, y: 0.94}
+    font_colour: [255, 255, 255, 255]
+    background_colour: [0, 0, 0, 160]
+
+camera:
+  framing: fixed
+  vertical_scaling: 18
+  origin: {longitude: -87.6672, latitude: -38.4176, world_z: 29.8711}
+  y_axis: {longitude: 0.0161, latitude: 0.6127, world_z: 0.7902}
+  z_axis: {longitude: 0.0207, latitude: 0.7899, world_z: -0.6129}
+
+timeline:
+  min_forecast_hours: 0
+  max_forecast_hours: 120
+
+output:
+  directory: outputs/tmp_reimplentation
+  filename: "{reference:%Y%m%d_%H}Z__{animation}__{scene}__{center}-{model}__{software}.mp4"
+  width_px: 1920
+  height_px: 1080
+  frames_per_second: 6
+  video_codec: libx264
+  pixel_format: yuv420p
+  thumbnail: true

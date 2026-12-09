@@ -4,19 +4,35 @@ met3dVersion=2.0.0b11/Oct26
 
 [MActor]
 actorName=Surface pressure topography
-header\NWPMultiVarActor\numVariables=1
+{% set shading = actor.get('shading') %}
+{% set geographic_lines = actor.get('geographic_lines') %}
+header\NWPMultiVarActor\numVariables={{ 2 if shading else 1 }}
 {% with variable=actor.variable, variable_index=0, contour_sets=1 %}
 {% include "templates/actor_variable.conf.j2" %}
 {% endwith %}
+{% if shading %}
+{% with variable=shading.variable, variable_index=1, contour_sets=1 %}
+{% include "templates/actor_variable.conf.j2" %}
+{% endwith %}
+properties\actor_variables\{{ shading.variable.group }}\render_mode=pseudo colour
+properties\actor_variables\{{ shading.variable.group }}\transfer_function={{ shading.colourbar_name }}
+properties\actor_variables\{{ shading.variable.group }}\use_transfer_function=true
+{% endif %}
 properties\actor_enabled=true
 properties\basemap_saturation=0.3
-properties\border_lines\enabled=false
+properties\border_lines\enabled={{ (geographic_lines is not none) | lower }}
 properties\bounding_box=1
-properties\coast_lines\enabled=false
+properties\coast_lines\enabled={{ (geographic_lines is not none) | lower }}
+{% if geographic_lines is not none %}
+properties\border_lines\colour={{ geographic_lines | qcolour }}
+properties\border_lines\shape_file={{ scene.basemap.borders_file }}
+properties\coast_lines\colour={{ geographic_lines | qcolour }}
+properties\coast_lines\shape_file={{ scene.basemap.coastlines_file }}
+{% endif %}
 properties\geotiff={{ scene.basemap.map_file }}
 properties\graticule\enabled=false
 properties\render_geotiff=true
-properties\shading_var={{ actor.variable.uuid }}
+properties\shading_var={{ shading.variable.uuid if shading else actor.variable.uuid }}
 properties\topography_var={{ actor.variable.uuid }}
 properties\var_level=-1
 properties\wire_frame_enabled=false

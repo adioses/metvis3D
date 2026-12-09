@@ -16,9 +16,16 @@ properties\actor_variables\{{ actor.shading.group }}\transfer_function={{ actor.
 properties\actor_variables\{{ actor.shading.group }}\use_transfer_function=true
 properties\actor_enabled=true
 properties\basemap_saturation=0.3
-properties\border_lines\enabled=false
+{% set geographic_lines = actor.get('geographic_lines') %}
+properties\border_lines\enabled={{ (geographic_lines is not none) | lower }}
 properties\bounding_box=1
-properties\coast_lines\enabled=false
+properties\coast_lines\enabled={{ (geographic_lines is not none) | lower }}
+{% if geographic_lines is not none %}
+properties\border_lines\colour={{ geographic_lines | qcolour }}
+properties\border_lines\shape_file={{ scene.basemap.borders_file }}
+properties\coast_lines\colour={{ geographic_lines | qcolour }}
+properties\coast_lines\shape_file={{ scene.basemap.coastlines_file }}
+{% endif %}
 properties\geotiff={{ scene.basemap.map_file }}
 properties\graticule\enabled=false
 properties\render_geotiff=true
