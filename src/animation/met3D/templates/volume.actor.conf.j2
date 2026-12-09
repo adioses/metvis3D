@@ -1,14 +1,16 @@
-; Volumen de un campo isobárico directo o derivado por Met.3D.
+; Volumen de campos isobáricos directos o derivados por Met.3D.
 [FileFormat]
 met3dVersion=2.0.0b11/Oct26
 
 [MActor]
 actorName={{ actor.name }}
-header\NWPMultiVarActor\numVariables=1
+header\NWPMultiVarActor\numVariables={{ actor.volume_variables | length }}
 header\NWPVolumeRaycasterActor\numIsoValues={{ 0 if actor.render_mode == 'dvr' else 1 }}
-{% with variable=actor.variable, variable_index=0, contour_sets=none %}
+{% for variable in actor.volume_variables %}
+{% with variable_index=loop.index0, contour_sets=none %}
 {% include "templates/actor_variable.conf.j2" %}
 {% endwith %}
+{% endfor %}
 properties\account_for_earth_curvature=true
 properties\actor_enabled=true
 properties\bounding_box={{ actor.box_index }}
@@ -17,7 +19,13 @@ properties\cast_shadows=false
 properties\dithering=true
 properties\dithering_strength=1
 {% if actor.render_mode == 'dvr' %}
-properties\actor_variables\{{ actor.variable.group }}\transfer_function={{ actor.transfer_function }}
+{% for variable in actor.volume_variables %}
+properties\actor_variables\{{ variable.group }}\transfer_function={{ variable.transfer_function }}
+{% endfor %}
+{% if actor.volume_variables | length == 2 %}
+properties\second_var_enabled=true
+properties\second_observed_var={{ actor.volume_variables[1].uuid }}
+{% endif %}
 properties\reference_scale=1
 properties\reference_scale_unit=1
 properties\z_scale_transparency_correction=1
@@ -32,7 +40,7 @@ properties\iso_values\Isovalue%20%231\isovalue_sig_digits=3
 properties\iso_values\Isovalue%20%231\isovalue_step={{ actor.get('isovalue_step', 1) / actor.get('value_scale', 1) }}
 properties\isosurface_bisection_steps=4
 {% endif %}
-properties\observed_var={{ actor.variable.uuid }}
+properties\observed_var={{ actor.volume_variables[0].uuid }}
 properties\ray_step_size={{ actor.style.ray_step_size }}
 properties\receive_shadows=false
 properties\render_mode={{ 2 if actor.render_mode == 'dvr' else 0 }}

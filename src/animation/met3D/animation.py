@@ -19,7 +19,7 @@ from PIL import Image
 import yaml
 
 from .horizontal import select_section_levels
-from .native import write_scene
+from .native import volume_fields, write_scene
 from .netcdf import prepare_visualization_data
 
 
@@ -42,12 +42,16 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
             if actor["type"] == "surface_topography":
                 required_fields = [actor["field"]]
             elif actor["type"] in ("isosurface", "volume"):
-                field = actor["field"]
-                required_fields = field["derived_from"].values() if "derived_from" in field else [field["name"]]
+                fields = [definition["field"] for definition in volume_fields(actor)]
+                required_fields = []
+                for field in fields:
+                    required_fields.extend(field["derived_from"].values() if "derived_from" in field else [field["name"]])
+                if "lev" not in dataset.variables:
+                    raise ValueError(f"{description}: falta la coordenada lev para el volumen {actor['name']}.")
                 levels = dataset["lev"][:]
                 layer = actor["pressure"]
                 if layer["top_hpa"] < levels.min() or layer["bottom_hpa"] > levels.max():
-                    raise ValueError(f"{description}, campo {field['name']}: la capa "
+                    raise ValueError(f"{description}, volumen {actor['name']}: la capa "
                                      f"{layer['bottom_hpa']:g}–{layer['top_hpa']:g} hPa excede "
                                      f"los niveles disponibles ({levels.max():g}–{levels.min():g} hPa).")
             else:

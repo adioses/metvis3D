@@ -61,15 +61,23 @@ def qt_legend_rectangle(position: dict, description: str) -> str:
     return f"@Variant({qt_bytes(struct.pack('>I4d', 20, x, y, width, height))})"
 
 
-def prepare_dvr_colourbar(actor: dict, actors: list[dict]) -> dict:
+def volume_fields(actor: dict) -> list[dict]:
+    """Devuelve los campos en el orden de composición del raycaster."""
+    if "fields" not in actor:
+        return [actor]
+    if actor.get("render_mode") != "dvr" or "field" in actor or not 1 <= len(actor["fields"]) <= 2:
+        raise ValueError(f"Volumen {actor['name']}: fields requiere DVR y uno o dos campos, sin field.")
+    return actor["fields"]
+
+
+def prepare_referenced_dvr_scale(field: dict, style: dict, volume_name: str, actors: list[dict]) -> dict:
     """Recorta la escala HCL de una sección al umbral inclusivo del volumen."""
-    description = f"DVR de {actor['field']['name']}"
-    style = actor["style"]
+    description = f"DVR de {field['name']}"
     reference = style["colour_reference"]
     layers = [layer for section in actors
               if section["type"] == "horizontal_section" and section["name"] == reference["section"]
               for layer in section["layers"] if layer.get("name") == reference["layer"]]
-    if len(layers) != 1 or layers[0]["type"] != "filled_contours" or layers[0]["field"] != actor["field"]:
+    if len(layers) != 1 or layers[0]["type"] != "filled_contours" or layers[0]["field"] != field:
         raise ValueError(f"{description}: {reference['section']}/{reference['layer']} debe identificar "
                          "un único relleno del mismo campo que el volumen.")
     layer = layers[0]
@@ -79,25 +87,50 @@ def prepare_dvr_colourbar(actor: dict, actors: list[dict]) -> dict:
             scale > 0 and minimum < threshold <= maximum):
         raise ValueError(f"{description}: el umbral debe estar entre {minimum:g} y {maximum:g} "
                          f"{layer['units']} y superar el mínimo. La escala debe ser positiva y finita.")
-    ray_step = style["ray_step_size"]
-    if not isfinite(ray_step) or ray_step <= 0:
-        raise ValueError(f"{description}: el paso de rayo debe ser positivo y finito.")
-    opacity, steps = style["opacity"], style["colour_steps"]
-    if not 0 <= opacity <= 1 or type(steps) is not int or steps < 2:
-        raise ValueError(f"{description}: se requiere opacidad entre 0 y 1 y al menos dos pasos de color.")
-
     # El recorte conserva el color original del umbral dentro de la rampa de la sección.
     fraction = (threshold - minimum) / (maximum - minimum)
     threshold_luminance = layer["dark_luminance"] + fraction * (layer["light_luminance"] - layer["dark_luminance"])
     return {
         **layer,
-        "colourbar_name": f"{actor['name']} [{layer['units']}]",
-        "label": f"{actor['name']} <= {threshold:g} {layer['units']}",
+        "colourbar_name": f"{volume_name} [{layer['units']}]",
+        "label": f"{volume_name} <= {threshold:g} {layer['units']}",
         "minimum_data": minimum / scale, "maximum_data": threshold / scale,
         "light_luminance": threshold_luminance,
         "extend_below_min": True, "extend_above_max": False,
-        "opacity": opacity, "colour_steps": steps,
         "tick_labels": 3, "tick_marks": 3,
+    }
+
+
+def prepare_dvr_colourbar(definition: dict, volume_name: str, actors: list[dict]) -> dict:
+    """Configura la transferencia de un campo y aplica su corte en unidades nativas."""
+    field, style = definition["field"], definition["style"]
+    description = f"DVR de {field['name']}"
+    opacity, steps = style["opacity"], style["colour_steps"]
+    if not 0 <= opacity <= 1 or type(steps) is not int or steps < 2:
+        raise ValueError(f"{description}: se requiere opacidad entre 0 y 1 y al menos dos pasos de color.")
+
+    if "colour_reference" in style:
+        scale = prepare_referenced_dvr_scale(field, style, volume_name, actors)
+    else:
+        threshold, visible = style["threshold"], style["visible"]
+        if not isfinite(threshold) or visible not in ("below", "above"):
+            raise ValueError(f"{description}: el corte requiere un umbral finito y visible: below o above.")
+        # El raycaster incluye ambos extremos y compara en float32. Desplazar el corte un valor representable.
+        if visible == "below":
+            minimum = style["minimum"]
+            maximum = float(np.nextafter(np.float32(threshold), np.float32(-np.inf)))
+        else:
+            minimum = float(np.nextafter(np.float32(threshold), np.float32(np.inf)))
+            maximum = style["maximum"]
+        if not all(isfinite(value) for value in (minimum, maximum)) or minimum >= maximum:
+            raise ValueError(f"{description}: el corte {threshold:g} deja un rango de color inválido.")
+        scale = {
+            **style,
+            "minimum_data": minimum, "maximum_data": maximum, "value_scale": 1,
+            "extend_below_min": visible == "below", "extend_above_max": visible == "above",
+        }
+    return {
+        **scale, "opacity": opacity, "colour_steps": steps,
         "colourbar_rectangle": qt_legend_rectangle(style["legend_position"], description),
     }
 
@@ -208,22 +241,29 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
         colourbars = []
         if actor_type in ("isosurface", "volume"):
             template_type = "volume"
-            field = actor["field"]
             render_mode = "isosurface" if actor_type == "isosurface" else actor["render_mode"]
             if render_mode not in ("isosurface", "dvr"):
-                raise ValueError(f"Modo de volumen desconocido para {field['name']}: {render_mode}.")
+                raise ValueError(f"Modo de volumen desconocido para {actor['name']}: {render_mode}.")
             pressure = actor["pressure"]
             if not (scene["view_pressure"]["top_hpa"] <= pressure["top_hpa"]
                     < pressure["bottom_hpa"] <= scene["view_pressure"]["bottom_hpa"]):
-                raise ValueError(f"La capa de {field['name']} ({pressure}) queda fuera del volumen de escena.")
+                raise ValueError(f"La capa de {actor['name']} ({pressure}) queda fuera del volumen de escena.")
             box_name = f"{scene['name']}_volume_{index}"
             boxes.append({"name": box_name, "pressure": pressure})
             actor.update(box_index=len(boxes), box_name=box_name, render_mode=render_mode,
-                         variable=pressure_variable(field))
-            if render_mode == "dvr":
-                colourbar = prepare_dvr_colourbar(actor, animation["actors"])
-                colourbars.append(colourbar)
-                actor["transfer_function"] = colourbar["colourbar_name"]
+                         volume_variables=[])
+            ray_step = actor["style"]["ray_step_size"]
+            if render_mode == "dvr" and (not isfinite(ray_step) or ray_step <= 0):
+                raise ValueError(f"Volumen {actor['name']}: el paso de rayo debe ser positivo y finito.")
+            for field in volume_fields(actor):
+                variable = pressure_variable(field["field"])
+                if render_mode == "dvr":
+                    colourbar = prepare_dvr_colourbar(field, actor["name"], animation["actors"])
+                    variable["transfer_function"] = colourbar["colourbar_name"]
+                    if any(bar["colourbar_name"] == variable["transfer_function"] for bar in colourbars):
+                        raise ValueError(f"Volumen {actor['name']}: cada campo DVR requiere una función de transferencia distinta.")
+                    colourbars.append(colourbar)
+                actor["volume_variables"].append(variable)
         elif actor_type == "horizontal_section":
             actor["effective_pressure_hpa"] = metadata["section_levels"][actor["name"]]
             actor["fields"] = []

@@ -9,8 +9,8 @@ provisional comparte con DANA en isosuperficie la cámara fija, el dominio
 ~~~bash
 conda activate metvis3d
 launcher=scripts/run_met3d_animation.py
-dvr=config/met3d/animations/south_america_dana_dvr_reimplementation.yaml
-iso=config/met3d/animations/south_america_dana_reimplementation.yaml
+dvr=config/met3d/animations/dana_dvr_reimplementation.yaml
+iso=config/met3d/animations/dana_reimplementation.yaml
 eta=data/standardized/ncep-eta_20260620_00Z.nc
 out=outputs/tmp_reimplentation
 check=$(mktemp -d "$out/dvr-check.XXXXXX")

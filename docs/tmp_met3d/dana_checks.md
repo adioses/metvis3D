@@ -18,8 +18,8 @@ del dominio independiente con cámara fija, que es la configuración vigente.
 ~~~bash
 conda activate metvis3d
 launcher=scripts/run_met3d_animation.py
-dana=config/met3d/animations/south_america_dana_reimplementation.yaml
-jet=config/met3d/animations/south_america_jet_reimplementation.yaml
+dana=config/met3d/animations/dana_reimplementation.yaml
+jet=config/met3d/animations/jet_reimplementation.yaml
 gfs=data/standardized/ncep-gfs_20260816_00Z.nc
 eta=data/standardized/ncep-eta_20260620_00Z.nc
 out=outputs/tmp_reimplentation

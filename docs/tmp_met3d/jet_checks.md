@@ -12,7 +12,7 @@ pueden comprobar sin sesión gráfica.
 
 ~~~bash
 conda activate metvis3d
-prototype=config/met3d/animations/south_america_jet_reimplementation.yaml
+prototype=config/met3d/animations/jet_reimplementation.yaml
 dev=outputs/met3d_reimplementation_dev
 mkdir -p "$dev"
 

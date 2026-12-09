@@ -20,7 +20,7 @@ mapas y costas, la variable se configura en el ambiente de ejecución.
 
 ```bash
 python scripts/run_met3d_animation.py \
-  --config config/met3d/animations/south_america_jet.yaml \
+  --config config/met3d/animations/jet_reimplementation.yaml \
   --netcdf data/standardized/ncep-gfs_20260816_00Z.nc \
   --open
 ```

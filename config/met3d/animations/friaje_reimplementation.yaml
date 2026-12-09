@@ -1,0 +1,86 @@
+# Producto provisional de Friaje con humedad relativa y TPE en un solo DVR.
+name: friaje
+scene: config/met3d/scenes/south_america_reimplementation.yaml
+domain: intersection
+
+data_preparation:
+  surface_pressure: pressfc
+  variables:
+    pressfc: {units: Pa, mask_below_surface: false}
+    # En el volumen compartido se conserva la máscara vertical de las entradas de TPE.
+    tmpprs: {units: K, mask_below_surface: true, pressure: &cold_air_layer {bottom_hpa: 1000.0, top_hpa: 700.0}}
+    spfhprs: {units: kg/kg, mask_below_surface: true, pressure: *cold_air_layer}
+    rhprs: {units: '%', mask_below_surface: true}
+
+actors:
+  - type: basemap
+  - type: volume_frame
+    tick_levels_hpa: [1000, 900, 800, 700, 600, 500, 400, 300, 250, 200]
+  - type: surface_topography
+    field: pressfc
+  - type: volume
+    name: Friaje DVR TPE y RH
+    render_mode: dvr
+    pressure: *cold_air_layer
+    style:
+      ray_step_size: 0.1
+    # RH ocupa la primera posición y TPE la segunda, como en la composición original.
+    fields:
+      - field: {name: rhprs}
+        style:
+          threshold: 70.0
+          visible: above
+          maximum: 100.0
+          colourmap: hot_wind
+          reverse_colourmap: true
+          opacity: 0.2
+          colour_steps: 256
+          colourbar_name: 'Humedad relativa [%]'
+          label: 'RH > 70.0 %'
+          label_size: 20
+          tick_labels: 4
+          tick_marks: 4
+          legend_position: {x: -0.95, y: 0.8, width: 0.045, height: 0.5}
+      - field:
+          name: equivalent_potential_temperature
+          derived_from: {air_temperature: tmpprs, specific_humidity: spfhprs}
+        style:
+          threshold: 320.0
+          visible: below
+          minimum: 250.0
+          colourmap: YlGnBu
+          reverse_colourmap: true
+          opacity: 0.6
+          colour_steps: 256
+          colourbar_name: 'TPE [K]'
+          label: 'TPE < 320.0 K (1000.0-700.0 hPa)'
+          label_size: 20
+          tick_labels: 2
+          tick_marks: 2
+          legend_position: {x: 0.85, y: 0.8, width: 0.05, height: 0.6}
+  - type: valid_time
+    text_prefix: 'Válido:'
+    text_suffix: UTC
+    font: DejaVu Sans
+    font_size: 32
+    position: {x: 0.0, y: 0.94}
+    font_colour: [255, 255, 255, 255]
+    background_colour: [0, 0, 0, 160]
+
+camera:
+  framing: adaptive
+  viewport_fraction: 0.98
+  vertical_scaling: 36
+  origin: {longitude: -30.4417, latitude: -115.1537, world_z: 99.7169}
+  y_axis: {longitude: -0.2489, latitude: 0.6658, world_z: 0.7034}
+  z_axis: {longitude: -0.2463, latitude: 0.6588, world_z: -0.7108}
+
+output:
+  directory: outputs/tmp_reimplentation
+  filename: "{reference:%Y%m%d_%H}Z__{animation}__{scene}__{center}-{model}__{software}.mp4"
+  width_px: 1920
+  height_px: 1080
+  frames_per_second: 6
+  video_codec: libx264
+  pixel_format: yuv420p
+  thumbnail: true
