@@ -29,7 +29,7 @@ actors:
       bottom_hpa: 500.0
       top_hpa: 250.0
     # Met.3D recibe PV en unidades SI.
-    isovalue: -5.0
+    isovalue: -4.0
     isovalue_step: 0.1
     value_scale: 1000000.0
     style:

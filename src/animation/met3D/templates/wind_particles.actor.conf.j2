@@ -1,0 +1,62 @@
+; Las posiciones actuales se siembran de nuevo en cada plazo.
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName=Partículas de viento con rastros de {{ actor.trail_hours }} h
+header\NWPMultiVarActor\numVariables=3
+header\TrajectoryActor\computationPointFilterSize=0
+header\TrajectoryActor\computationPointSourceSize={{ actor.seed_boxes | length }}
+{% for box in actor.seed_boxes %}
+header\TrajectoryActor\computationPointSource{{ loop.index0 }}Name={{ box.name }}
+header\TrajectoryActor\computationPointSource{{ loop.index0 }}Type=Bounding box
+{% endfor %}
+header\TrajectoryActor\dataSourceID=
+header\TrajectoryActor\sourceType=1
+header\TrajectoryActor\trajectoryFilterChainSize=0
+{% for variable in actor.wind_variables %}
+{% with variable_index=loop.index0, contour_sets=none %}
+{% include "templates/actor_variable.conf.j2" %}
+{% endwith %}
+{% endfor %}
+properties\actor_enabled=true
+properties\bounding_box={{ actor.box_index }}
+properties\cast_shadows=false
+properties\receive_shadows=false
+properties\color_mode=0
+properties\colour={{ actor.colour | qcolour }}
+{% for box in actor.seed_boxes %}
+properties\computationPointSource{{ loop.index0 }}\enabled=true
+properties\computationPointSource{{ loop.index0 }}\bbox_seed_point_spacing={{ actor.spacing_variant }}
+{% endfor %}
+properties\computation_source=1
+properties\eastward_component_ms={{ actor.wind_variables[0].uuid }}
+properties\northward_component_ms={{ actor.wind_variables[1].uuid }}
+properties\vertical_component_pas={{ actor.wind_variables[2].uuid }}
+properties\ensemble_control=0
+properties\ensemble_member=0
+properties\init_time_control_index=1
+properties\trajectory_start_time_control_index=2
+properties\particle_positions_control_index=2
+properties\integrate_both_init_and_valid_time=false
+properties\integration_method={{ actor.integration_method_index }}
+properties\interpolation_method={{ actor.interpolation_method_index }}
+properties\line_type=0
+properties\render_mode=4
+properties\backward_integration_time=-{{ actor.trail_hours }}
+; El intervalo futuro forma la geometría de +0. El modo de dibujo muestra sólo el rastro pasado.
+properties\forward_integration_time={{ actor.geometry_forward_hours }}
+properties\substeps_per_data_timestep={{ actor.substeps_per_data_timestep }}
+properties\generate_vertices_for_each_integration_step=true
+properties\sphere_radius={{ actor.sphere_radius }}
+properties\tube_radius={{ actor.tube_radius }}
+properties\wire_frame_enabled=false
+
+[Metadata]
+actorConfigType=Trajectories
+
+[components]
+Bounding%20box\bottomPressure_hPa={{ actor.pressure.bottom_hpa }}
+Bounding%20box\horizontal2DCoords={{ area_variant }}
+Bounding%20box\topPressure_hPa={{ actor.pressure.top_hpa }}
+Bounding%20box\useBoundingBox={{ actor.box_name }}

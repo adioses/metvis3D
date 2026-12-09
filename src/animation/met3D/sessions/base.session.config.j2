@@ -31,7 +31,7 @@ Animation\used_camera_sequence=-1
 BoundingBoxes\boundingBox\{{ loop.index }}\name={{ box.name }}
 BoundingBoxes\boundingBox\{{ loop.index }}\topPressure_hPa={{ box.pressure.top_hpa }}
 BoundingBoxes\boundingBox\{{ loop.index }}\bottomPressure_hPa={{ box.pressure.bottom_hpa }}
-BoundingBoxes\boundingBox\{{ loop.index }}\horizontal2DCoords={{ area_variant }}
+BoundingBoxes\boundingBox\{{ loop.index }}\horizontal2DCoords={{ box.area_variant | default(area_variant) }}
 {% endfor %}
 BoundingBoxes\boundingBox\size={{ boxes | length }}
 CameraSequences\sequences\size=0
@@ -139,5 +139,5 @@ TimeControls\2\TimeControl\time_dimensions\size=1
 TimeControls\2\name=Valid time
 TimeControls\size=2
 
-; Grupo estructural vacío: los productos actuales no usan trayectorias ni waypoints.
+; Las partículas usan cajas de siembra, sin modelos de waypoints.
 WaypointsModels\model\size=0

@@ -31,6 +31,8 @@ def prepare_visualization_data(
     valid_times: list[datetime],
     surface_pressure_variable: str | None = None,
     reuse_netcdf: bool = False,
+    *,
+    offset_fields: dict[str, dict] | None = None,
 ) -> Path:
     """Copia campos y aplica máscaras, o valida el NetCDF existente para reutilizarlo."""
 
@@ -44,6 +46,11 @@ def prepare_visualization_data(
         masked_variables = []
         pressure_masks = {}
         has_pressure_fields = False
+        offset_fields = offset_fields or {}
+        for name, definition in offset_fields.items():
+            if name in source.variables or definition["source"] not in variables or not np.isfinite(definition["offset"]):
+                raise RuntimeError(f"{description}: el campo gráfico {name} requiere un nombre distinto "
+                                   "de los campos nativos, una variable preparada y un origen de escala finito.")
         for name, definition in variables.items():
             if name not in source.variables:
                 raise RuntimeError(f"{description}: falta la variable requerida {name} para preparar el NetCDF.")
@@ -105,6 +112,9 @@ def prepare_visualization_data(
 
         # La reutilización compara origen, selección y máscaras sin leer los volúmenes.
         source_stat = netcdf_file.stat()
+        prepared_fields = {name: name for name in variables} | {
+            name: definition["source"] for name, definition in offset_fields.items()
+        }
         preparation = json.dumps({
             "version": 2,
             "surface_pressure_variable": surface_pressure_variable,
@@ -116,6 +126,7 @@ def prepare_visualization_data(
                 }
                 for name, definition in variables.items()
             },
+            **({"offset_fields": offset_fields} if offset_fields else {}),
         }, sort_keys=True)
         if reuse_netcdf:
             instruction = "Ejecute sin --reuse-temporal para generar los datos actuales."
@@ -135,7 +146,7 @@ def prepare_visualization_data(
                         raise RuntimeError(f"{reuse_description}: el archivo de origen o la corrida cambió. {instruction}")
                     if getattr(prepared, "visualization_preparation", None) != preparation:
                         raise RuntimeError(f"{reuse_description}: la selección de variables, unidades o máscaras cambió. {instruction}")
-                    if set(prepared.variables) != set(coordinate_names) | set(variables):
+                    if set(prepared.variables) != set(coordinate_names) | set(prepared_fields):
                         raise RuntimeError(f"{reuse_description}: las variables o coordenadas no corresponden a la preparación solicitada. {instruction}")
                     for name in coordinate_names:
                         coordinate = source[name]
@@ -148,10 +159,10 @@ def prepare_visualization_data(
                             or not np.array_equal(result[:], expected)
                         ):
                             raise RuntimeError(f"{reuse_description}: la coordenada {name} no coincide con los niveles, malla o tiempos solicitados. {instruction}")
-                    for name in variables:
-                        field, result = source[name], prepared[name]
+                    for name, source_name in prepared_fields.items():
+                        field, result = source[source_name], prepared[name]
                         expected_shape = (len(valid_times), *field.shape[1:])
-                        if result.dimensions != field.dimensions or result.shape != expected_shape or result.dtype != np.dtype("f4") or getattr(result, "units", None) != variables[name]["units"]:
+                        if result.dimensions != field.dimensions or result.shape != expected_shape or result.dtype != np.dtype("f4") or getattr(result, "units", None) != variables[source_name]["units"]:
                             raise RuntimeError(f"{reuse_description}: {name} tiene dimensiones, tamaño, precisión o unidades incompatibles. {instruction}")
                         if not hasattr(result, "_FillValue") or not hasattr(result, "missing_value") or result.missing_value != result._FillValue:
                             raise RuntimeError(f"{reuse_description}: {name} requiere missing_value igual a _FillValue para que Met.3D reconozca los datos ausentes. {instruction}")
@@ -183,13 +194,17 @@ def prepare_visualization_data(
                 result = output.createVariable(name, coordinate.dtype, coordinate.dimensions)
                 result.setncatts({key: coordinate.getncattr(key) for key in coordinate.ncattrs() if key != "_FillValue"})
                 result[:] = coordinate[time_indexes] if name == "time" else coordinate[:]
-            for name in variables:
-                field = source[name]
+            for name, source_name in prepared_fields.items():
+                field = source[source_name]
                 result = output.createVariable(
                     name, "f4", field.dimensions, zlib=True,
                     fill_value=getattr(field, "_FillValue", default_fillvals["f4"]),
                 )
-                result.setncatts({key: field.getncattr(key) for key in field.ncattrs() if key != "_FillValue"})
+                if name in offset_fields:
+                    result.units = field.units
+                    result.long_name = f"{source_name} desplazado {offset_fields[name]['offset']:g} {field.units} para el relleno gráfico"
+                else:
+                    result.setncatts({key: field.getncattr(key) for key in field.ncattrs() if key != "_FillValue"})
                 # Met.3D reconoce missing_value; usar el mismo valor que representa las celdas enmascaradas.
                 result.missing_value = np.float32(result._FillValue)
 
@@ -204,6 +219,9 @@ def prepare_visualization_data(
                     if name in vertical_masks:
                         field = np.ma.array(field, mask=np.ma.getmaskarray(field) | vertical_masks[name])
                     output[name][time_index] = field
+                    for offset_name, offset_definition in offset_fields.items():
+                        if offset_definition["source"] == name:
+                            output[offset_name][time_index] = field.astype(np.float32) - np.float32(offset_definition["offset"])
                 print(f"Datos de {description}: {valid_time} preparados para visualización.", flush=True)
             # Registrar finalización sólo después de escribir todos los campos y tiempos.
             output.sync()

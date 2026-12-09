@@ -1,0 +1,21 @@
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName={{ actor.name }} - leyenda de rangos
+header\TextActor\num_texts={{ actor.legend_labels | length }}
+{% for label in actor.legend_labels %}
+properties\Text%20{{ loop.index }}\text="{{ label.text }}"
+properties\Text%20{{ loop.index }}\Font={{ actor.legend.font }}
+properties\Text%20{{ loop.index }}\font_size={{ actor.legend.font_size }}
+properties\Text%20{{ loop.index }}\font_colour={{ scene.appearance.text_colour | qcolour }}
+properties\Text%20{{ loop.index }}\bbox_enabled=false
+properties\Text%20{{ loop.index }}\coordinate_space=0
+properties\Text%20{{ loop.index }}\anchor=0
+properties\Text%20{{ loop.index }}\position={{ label.position }}
+properties\Text%20{{ loop.index }}\enabled=true
+{% endfor %}
+properties\actor_enabled=true
+
+[Metadata]
+actorConfigType=Text

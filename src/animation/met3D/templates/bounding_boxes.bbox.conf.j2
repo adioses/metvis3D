@@ -3,7 +3,7 @@
 boundingBox\{{ loop.index }}\name={{ box.name }}
 boundingBox\{{ loop.index }}\topPressure_hPa={{ box.pressure.top_hpa }}
 boundingBox\{{ loop.index }}\bottomPressure_hPa={{ box.pressure.bottom_hpa }}
-boundingBox\{{ loop.index }}\horizontal2DCoords={{ area_variant }}
+boundingBox\{{ loop.index }}\horizontal2DCoords={{ box.area_variant | default(area_variant) }}
 {% endfor %}
 boundingBox\size={{ boxes | length }}
 

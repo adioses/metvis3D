@@ -9,6 +9,9 @@ from uuid import uuid4
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 import numpy as np
+import yaml
+
+from .colour_bands import assign_fill_limits, read_colour_bands
 
 
 NATIVE_DIRECTORY = Path(__file__).resolve().parent
@@ -59,6 +62,100 @@ def qt_legend_rectangle(position: dict, description: str) -> str:
     if not (-1 <= x < x + width <= 1 and -1 <= y - height < y <= 1):
         raise ValueError(f"{description}: la leyenda debe quedar dentro de la pantalla.")
     return f"@Variant({qt_bytes(struct.pack('>I4d', 20, x, y, width, height))})"
+
+
+def prepare_filled_contours(actor: dict, fields: dict, scene: dict) -> None:
+    """Prepara las bandas, la leyenda y las líneas opcionales de un campo de superficie."""
+    palette_file = actor["colourmap_file"]
+    description = f"Relleno {actor['name']}, paleta {palette_file}"
+    palette = yaml.safe_load(palette_file.read_text(encoding="utf-8"))
+    bands = read_colour_bands(palette, description)
+    scale = actor.get("value_scale", 1)
+    if not isfinite(scale) or scale <= 0 or ("value_scale" not in actor and actor["field"]["units"] != palette["units"]):
+        raise ValueError(f"{description}: se requiere value_scale positivo para convertir "
+                         f"de {actor['field']['units']} a {palette['units']}.")
+    draped = actor["type"] == "surface_filled_contours"
+    if not draped and not scene["view_pressure"]["top_hpa"] <= actor["display_pressure_hpa"] <= scene["view_pressure"]["bottom_hpa"]:
+        raise ValueError(f"{description}: el plano gráfico queda fuera de la escena.")
+    lines = actor.get("lines")
+    if lines is not None:
+        if not isfinite(lines["width"]) or lines["width"] <= 0 or len(bands) < 2:
+            raise ValueError(f"{description}: las líneas requieren grosor positivo y límites entre bandas.")
+        levels = [band["upper"] / scale for band in bands[:-1]]
+        if draped:
+            qt_colour(lines["colour"])
+            offset = float(np.float32(actor.get("interpolation_center", 0)))
+            actor["line_levels"] = [float(np.float32(level) - np.float32(offset)) for level in levels]
+        else:
+            actor["line_variable"] = qt_actor_variable(fields["native"], "surface")
+            actor["line_levels"] = ", ".join(f"{level:.17g}" for level in levels)
+
+    legend = actor["legend"]
+    x, y, width, height = (legend["position"][key] for key in ("x", "y", "width", "height"))
+    spacing = legend["row_spacing"]
+    if not height <= spacing or y + spacing > 1:
+        raise ValueError(f"{description}: la leyenda requiere filas separadas y el título dentro de la pantalla.")
+    title_position = qt_bytes(struct.pack(">I2d", 26, x, y + spacing))
+    title = legend.get("title", f"{actor['name']} [{palette['units']}]")
+    labels = [{"text": title, "position": f"@Variant({title_position})"}]
+    assign_fill_limits(bands, scale, actor.get("interpolation_center"), description)
+    for index, band in enumerate(bands):
+        row_y = y - index * spacing
+        band["legend_rectangle"] = qt_legend_rectangle(
+            {"x": x, "y": row_y, "width": width, "height": height}, description)
+        label_x = x + width + legend["label_spacing"]
+        label_position = qt_bytes(struct.pack(">I2d", 26, label_x, row_y - height / 2))
+        labels.append({"text": band["label"], "position": f"@Variant({label_position})"})
+        if not draped:
+            band["variable"] = qt_actor_variable(fields["fill"], "surface")
+        band["transfer_function"] = f"{actor['name']} - banda {band['index']:02d}"
+    if draped:
+        actor["topography"] = qt_actor_variable(actor["topography_field"], "surface")
+        actor["shading"] = qt_actor_variable(fields["fill"], "surface")
+    actor.update(bands=bands, legend_labels=labels, lines=lines)
+
+
+def prepare_wind_particles(actor: dict, boxes: list[dict], area: dict, metadata: dict,
+                           step_seconds: int, scene_pressure: dict) -> None:
+    """Vincula los vientos isobáricos y crea una caja de siembra por nivel nativo."""
+    description = f"{metadata['description']}, partículas de viento"
+    if len(metadata["valid_times"]) < 2 or not actor["trail_hours"] > 0 or actor["trail_hours"] * 3600 % step_seconds:
+        raise ValueError(f"{description}: el rastro debe abarcar un número entero de intervalos nativos.")
+    substeps = actor["substeps_per_data_timestep"]
+    if type(substeps) is not int or not 3 <= substeps <= 1000:
+        raise ValueError(f"{description}: los subpasos deben ser un entero entre 3 y 1000.")
+    spacing = actor["seed_spacing_degrees"]
+    if not isfinite(spacing) or not spacing > 0 or not actor["sphere_radius"] > actor["tube_radius"] > 0:
+        raise ValueError(f"{description}: se requiere separación positiva y radio de esfera mayor que el del rastro.")
+    pressure = actor["pressure"]
+    if not scene_pressure["top_hpa"] <= pressure["top_hpa"] < pressure["bottom_hpa"] <= scene_pressure["bottom_hpa"]:
+        raise ValueError(f"{description}: la capa de dibujo queda fuera del volumen de escena.")
+    levels = actor["seed_pressure_levels_hpa"]
+    if not levels or any(not pressure["top_hpa"] <= level <= pressure["bottom_hpa"] for level in levels):
+        raise ValueError(f"{description}: se requieren niveles de siembra dentro de la capa de dibujo.")
+    for method, options in (("integration_method", ("euler", "runge_kutta")),
+                            ("interpolation_method", ("lagranto", "trilinear"))):
+        if actor[method] not in options:
+            raise ValueError(f"{description}: {method} debe ser uno de {options}.")
+        actor[f"{method}_index"] = options.index(actor[method])
+
+    available = metadata["area"]
+    west, east = max(area["west"], available["west"]), min(area["east"], available["east"])
+    south, north = max(area["south"], available["south"]), min(area["north"], available["north"])
+    if not west < east or not south < north:
+        raise ValueError(f"{description}: no hay dominio común para la siembra.")
+    rectangle = qt_bytes(struct.pack(">I4d", 20, west, south, east - west, north - south))
+    spacing_variant = qt_bytes(struct.pack(">I3f", 84, spacing, spacing, 1.0))
+    actor.update(
+        box_name=f"{boxes[0]['name']}_particles", box_index=len(boxes) + 1,
+        wind_variables=[qt_actor_variable(actor[role], "pressure") for role in ("wind_u", "wind_v", "wind_omega")],
+        geometry_forward_hours=step_seconds / 3600, spacing_variant=f"@Variant({spacing_variant})",
+        seed_boxes=[{"name": f"{boxes[0]['name']}_seed_{level:g}",
+                     "pressure": {"bottom_hpa": level, "top_hpa": level},
+                     "area_variant": f"@Variant({rectangle})"} for level in levels],
+    )
+    boxes.append({"name": actor["box_name"], "pressure": pressure})
+    boxes.extend(actor["seed_boxes"])
 
 
 def volume_fields(actor: dict) -> list[dict]:
@@ -225,6 +322,7 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
     }
     actor_files = []
     derived_inputs = {}
+    surface_layers = []
 
     def pressure_variable(field: dict) -> dict:
         """Vincula un campo isobárico y las entradas de su diagnóstico nativo."""
@@ -239,6 +337,7 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
         actor_type = actor["type"]
         template_type = actor_type
         colourbars = []
+        native_actors = []
         if actor_type in ("isosurface", "volume"):
             template_type = "volume"
             render_mode = "isosurface" if actor_type == "isosurface" else actor["render_mode"]
@@ -264,6 +363,20 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
                         raise ValueError(f"Volumen {actor['name']}: cada campo DVR requiere una función de transferencia distinta.")
                     colourbars.append(colourbar)
                 actor["volume_variables"].append(variable)
+        elif actor_type in ("filled_contours", "surface_filled_contours"):
+            prepare_filled_contours(actor, metadata["filled_contour_fields"][actor["name"]], scene)
+            if actor_type == "surface_filled_contours":
+                # La transferencia de la primera muestra de la leyenda identifica la paleta en el shader.
+                marker = -1_000_000.0 - index * 2
+                first_band = actor["bands"][0]
+                first_band.update(transfer_minimum=marker, transfer_maximum=marker + 1)
+                actor.update(palette_marker=marker, shading_transfer=first_band["transfer_function"])
+                surface_layers.append(actor)
+            native_actors.extend(("colour_band", f"{index:02d}_colour_band_{band['index']:02d}", band)
+                                 for band in actor["bands"])
+            native_actors.append(("band_legend", f"{index:02d}_band_legend", actor))
+        elif actor_type == "wind_particles":
+            prepare_wind_particles(actor, boxes, area, metadata, step_seconds, scene["view_pressure"])
         elif actor_type == "horizontal_section":
             actor["effective_pressure_hpa"] = metadata["section_levels"][actor["name"]]
             actor["fields"] = []
@@ -305,10 +418,10 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
             actor["position_variant"] = f"@Variant({encoded_position})"
         elif actor_type not in ("basemap", "volume_frame"):
             raise ValueError(f"Tipo de actor Met.3D desconocido: {actor_type}.")
-        native_actors = [
+        native_actors.extend(
             ("colourbar", f"{index:02d}_colourbar_{number}", layer)
             for number, layer in enumerate(colourbars, 1)
-        ]
+        )
         native_actors.append((template_type, f"{index:02d}_{actor_type}", actor))
         for template_type, basename, properties in native_actors:
             actor_file = runtime / f"{basename}.actor.conf"
@@ -328,4 +441,7 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
     if for_render:
         batch_template = templates.get_template("templates/batch_mode.batch.conf.j2")
         (runtime / "batch_mode.batch.conf").write_text(batch_template.render(context), encoding="utf-8")
+    if surface_layers:
+        shader = templates.get_template("templates/surface_colours.glsl.j2")
+        (runtime / "surface_colours.glsl").write_text(shader.render(layers=surface_layers), encoding="utf-8")
     return actor_files

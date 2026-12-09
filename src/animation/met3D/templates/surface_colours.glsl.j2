@@ -1,0 +1,80 @@
+// Interpola en los mismos triángulos que usa el relieve. La resta entre
+// muestras evita que un campo constante oscile alrededor de un límite.
+float surfaceScalar(vec2 indices, out bool usable, out vec2 valueRange)
+{
+    ivec2 size = imageSize(dataField);
+    ivec2 cell = ivec2(floor(indices));
+    int x = (cell.x % size.x + size.x) % size.x;
+    int right = (x + 1) % size.x;
+    int y = clamp(cell.y, 0, size.y - 1);
+    int nextY = min(y + 1, size.y - 1);
+    vec2 fraction = fract(indices);
+    float east = imageLoad(dataField, ivec2(right, y)).r;
+    float south = imageLoad(dataField, ivec2(x, nextY)).r;
+    float origin;
+    vec2 weights;
+    if (fraction.x + fraction.y <= 1.0)
+    {
+        origin = imageLoad(dataField, ivec2(x, y)).r;
+        weights = fraction;
+    }
+    else
+    {
+        origin = imageLoad(dataField, ivec2(right, nextY)).r;
+        weights = vec2(1.0 - fraction.y, 1.0 - fraction.x);
+    }
+    vec3 values = vec3(origin, east, south);
+    usable = !any(equal(values, vec3(M_MISSING_VALUE))) && !any(isnan(values)) && !any(isinf(values));
+    valueRange = vec2(min(origin, min(east, south)), max(origin, max(east, south)));
+    return usable ? origin + dot(weights, vec2(east - origin, south - origin)) : 0.0;
+}
+
+int surfacePalette()
+{
+{% for layer in layers %}
+    if (tfMinimum == {{ layer.palette_marker }} && tfMaximum == {{ layer.palette_marker + 1 }})
+        return {{ loop.index }};
+{% endfor %}
+    return 0;
+}
+
+void colourSurfaceBands(int palette, float scalar, bool usable, vec2 valueRange,
+                        float gradient, float nodataEdge, out vec4 fill, out vec4 line)
+{
+    fill = vec4(0.0);
+    line = vec4(0.0);
+{% for layer in layers %}
+    if (palette == {{ loop.index }})
+    {
+{% if layer.lines %}
+        // Convierte la distancia al umbral en distancia en pantalla.
+        if (usable && valueRange.x < valueRange.y && gradient > 0.0 && nodataEdge == 0.0)
+        {
+            float halfWidth = {{ layer.lines.width | float }} * 0.5;
+            float distance = (halfWidth + 0.5) * gradient;
+{% for level in layer.line_levels %}
+            if (valueRange.x <= {{ level }} && {{ level }} <= valueRange.y)
+                distance = min(distance, abs(scalar - {{ level }}));
+{% endfor %}
+            float coverage = 1.0 - smoothstep(max(0.0, halfWidth - 0.5), halfWidth + 0.5,
+                                                   distance / gradient);
+            line = vec4({{ layer.lines.colour[0] / 255 }}, {{ layer.lines.colour[1] / 255 }},
+                        {{ layer.lines.colour[2] / 255 }}, {{ layer.lines.colour[3] / 255 }} * coverage);
+        }
+{% endif %}
+        if (usable)
+        {
+{% for band in layer.bands %}
+{% if band.opacity > 0 %}
+            if ({{ 'true' if band.extend_below else 'scalar >= ' ~ band.minimum_data }}
+                && {{ 'true' if band.extend_above else 'scalar <= ' ~ band.maximum_data }})
+            {
+                fill = vec4({{ band.rgb[0] / 255 }}, {{ band.rgb[1] / 255 }},
+                            {{ band.rgb[2] / 255 }}, {{ band.opacity | float }});
+            }
+{% endif %}
+{% endfor %}
+        }
+    }
+{% endfor %}
+}

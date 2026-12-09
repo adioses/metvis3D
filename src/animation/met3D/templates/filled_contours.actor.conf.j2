@@ -1,0 +1,49 @@
+; El plano de dibujo no cambia el significado ni las unidades del campo.
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName={{ actor.name }}
+header\NWPMultiVarActor\numVariables={{ actor.bands | length + (1 if actor.lines is not none else 0) }}
+{% for band in actor.bands %}
+{% with variable=band.variable, variable_index=loop.index0, contour_sets=0 %}
+{% include "templates/actor_variable.conf.j2" %}
+{% endwith %}
+properties\actor_variables\{{ band.variable.group }}\render_mode=filled contours
+properties\actor_variables\{{ band.variable.group }}\transfer_function={{ band.transfer_function }}
+properties\actor_variables\{{ band.variable.group }}\use_transfer_function=true
+{% endfor %}
+{% if actor.lines is not none %}
+{% with variable=actor.line_variable, variable_index=actor.bands | length, contour_sets=1 %}
+{% include "templates/actor_variable.conf.j2" %}
+properties\actor_variables\{{ variable.group }}\render_mode=line contours
+properties\actor_variables\{{ variable.group }}\use_transfer_function=false
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\enabled=true
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\labels_enabled=false
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\levels="{{ actor.line_levels }}"
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\thickness={{ actor.lines.width }}
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\use_transfer_function=false
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\colour={{ actor.lines.colour | qcolour }}
+{% endwith %}
+{% endif %}
+properties\actor_enabled=true
+properties\Windbarbs\vector_glyphs_enabled=false
+properties\streambarbs\streambarbs_enabled=false
+properties\bounding_box=1
+properties\cast_shadows=false
+properties\receive_shadows=false
+properties\elevation={{ actor.display_pressure_hpa }}
+properties\border_lines\enabled=false
+properties\coast_lines\enabled=false
+properties\graticule\enabled=false
+properties\label_properties\labels_enabled=false
+properties\wire_frame_enabled=false
+
+[Metadata]
+actorConfigType=Horizontal cross-section
+
+[components]
+Bounding%20box\bottomPressure_hPa={{ scene.view_pressure.bottom_hpa }}
+Bounding%20box\horizontal2DCoords={{ area_variant }}
+Bounding%20box\topPressure_hPa={{ scene.view_pressure.top_hpa }}
+Bounding%20box\useBoundingBox={{ boxes[0].name }}
