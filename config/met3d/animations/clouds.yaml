@@ -1,6 +1,6 @@
-# Producto provisional de nubosidad por nivel y precipitación acumulada de GFS.
+# Nubosidad por nivel y precipitación acumulada de GFS.
 name: clouds
-scene: config/met3d/scenes/south_america_reimplementation.yaml
+scene: config/met3d/scenes/south_america.yaml
 domain: scene
 
 data_preparation:

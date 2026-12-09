@@ -1,6 +1,6 @@
-# Producto provisional de DANA con isosuperficie de vorticidad potencial.
+# DANA con isosuperficie de vorticidad potencial.
 name: dana
-scene: config/met3d/scenes/south_america_reimplementation.yaml
+scene: config/met3d/scenes/south_america.yaml
 domain: intersection
 
 data_preparation:

@@ -1,6 +1,6 @@
-# Producto provisional para comprobar el motor nuevo de Met.3D.
+# Corriente en chorro con isosuperficie de rapidez del viento.
 name: jet
-scene: config/met3d/scenes/south_america_reimplementation.yaml
+scene: config/met3d/scenes/south_america.yaml
 domain: intersection
 
 actors:

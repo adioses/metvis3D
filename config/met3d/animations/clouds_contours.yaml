@@ -1,6 +1,6 @@
-# Variante provisional de nubosidad con precipitación acumulada por bandas sobre el relieve.
+# Variante de nubosidad con precipitación acumulada por bandas sobre el relieve.
 name: clouds_contours
-scene: config/met3d/scenes/south_america_reimplementation.yaml
+scene: config/met3d/scenes/south_america.yaml
 domain: scene
 
 data_preparation:

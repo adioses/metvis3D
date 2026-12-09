@@ -5,7 +5,6 @@ data/standardized/*
 !data/standardized/.gitkeep
 outputs/*
 !outputs/.gitkeep
-met3D/.runtime/
 
 # Notebooks development
 notebooks/development_test.ipynb
@@ -55,5 +54,5 @@ website/build/
 website/dist/
 !website/frontend/static/brand/logo-minam.jpg
 
-# Sesiones y fotogramas del motor nuevo de Met.3D
+# Sesiones y fotogramas de Met.3D
 /.runtime/

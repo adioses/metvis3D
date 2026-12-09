@@ -1,6 +1,6 @@
-# Producto provisional de Friaje con humedad relativa y TPE en un solo DVR.
+# Friaje con humedad relativa y TPE en un solo DVR.
 name: friaje
-scene: config/met3d/scenes/south_america_reimplementation.yaml
+scene: config/met3d/scenes/south_america.yaml
 domain: intersection
 
 data_preparation:

@@ -1,6 +1,6 @@
-# Composición provisional de PRNM y barbas de viento a 925 hPa.
+# Composición de PRNM y barbas de viento a 925 hPa.
 name: anticyclones
-scene: config/met3d/scenes/south_america_reimplementation.yaml
+scene: config/met3d/scenes/south_america.yaml
 domain: intersection
 
 timeline:

@@ -1,6 +1,6 @@
-# Producto provisional de DANA con renderizado directo de vorticidad potencial.
+# DANA con renderizado directo de vorticidad potencial.
 name: dana_dvr
-scene: config/met3d/scenes/south_america_reimplementation.yaml
+scene: config/met3d/scenes/south_america.yaml
 domain: intersection
 
 data_preparation:
