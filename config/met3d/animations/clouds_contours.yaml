@@ -26,7 +26,7 @@ actors:
     value_scale: 1.0
     legend:
       title: 'Lluvia acum. [mm]'
-      position: {x: 0.m, y: 0.68, width: 0.035, height: 0.048}
+      position: {x: 0.78, y: 0.68, width: 0.035, height: 0.048}
       row_spacing: 0.048
       label_spacing: 0.012
       font: DejaVu Sans

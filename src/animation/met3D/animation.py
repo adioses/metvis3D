@@ -14,13 +14,13 @@ import traceback
 from uuid import uuid4
 
 from jinja2 import TemplateError
-from netCDF4 import Dataset, num2date
+from netCDF4 import Dataset
 from PIL import Image
 import yaml
 
 from .horizontal import select_section_levels
 from .native import volume_fields, write_scene
-from .netcdf import prepare_visualization_data
+from .netcdf import prepare_visualization_data, read_native_times, write_forecast_window
 from .surface import prepare_surface_resources
 
 
@@ -41,6 +41,7 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
         model_id = f"{center}-{model}"
         description = f"{model_id}, corrida {reference:%Y-%m-%d %H:%M UTC}, {netcdf_file.name}"
         visualization_fields = {}
+        shading_fields = {}
         filled_contour_fields = {}
         offset_fields = {}
         for index, actor in enumerate(actors, 1):
@@ -48,12 +49,30 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
                 required_fields = [actor["field"]]
                 if shading := actor.get("shading"):
                     field_name = shading["field"]
+                    geometry_name = actor["field"]
+                    if geometry_name not in dataset.variables:
+                        raise ValueError(f"{description}: falta {geometry_name} para la topografía de {field_name}.")
                     if field_name not in dataset.variables:
                         raise ValueError(f"{description}: falta {field_name} para colorear la topografía.")
                     field = dataset[field_name]
-                    if (field.dimensions != ("time", "latitude", "longitude")
-                            or getattr(field, "statistical_process", "") != "acc"):
-                        raise ValueError(f"{description}: {field_name} requiere precipitación acumulada de superficie.")
+                    units = getattr(field, "units", "")
+                    if field.dimensions != ("time", "latitude", "longitude"):
+                        raise ValueError(f"{description}: {field_name} requiere dimensiones de superficie para colorear la topografía.")
+                    geometry = dataset[geometry_name]
+                    geometry_units = getattr(geometry, "units", "")
+                    if geometry.dimensions != field.dimensions or geometry_units not in ("Pa", "hPa"):
+                        raise ValueError(f"{description}: {geometry_name} requiere la malla de superficie de {field_name} y unidades Pa o hPa.")
+                    if "units" in shading and shading["units"] != units:
+                        raise ValueError(f"{description}: {field_name} requiere unidades {shading['units']}; el NetCDF declara {units!r}.")
+                    statistical_process = shading.get("statistical_process")
+                    if "accumulation" in shading:
+                        if shading["accumulation"] != "since_forecast_initialization" or statistical_process not in (None, "acc"):
+                            raise ValueError(f"{description}: {field_name} requiere acumulación desde la inicialización con statistical_process=acc.")
+                        statistical_process = "acc"
+                    if statistical_process is not None and getattr(field, "statistical_process", None) != statistical_process:
+                        raise ValueError(f"{description}: {field_name} requiere statistical_process={statistical_process}.")
+                    shading_fields[geometry_name] = {"units": geometry_units, "mask_below_surface": False}
+                    shading_fields[field_name] = {"units": units, "mask_below_surface": False}
             elif actor["type"] in ("filled_contours", "surface_filled_contours"):
                 name, field = actor["name"], actor["field"]
                 layer_description = f"{description}, relleno {name}"
@@ -122,15 +141,12 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
                 if field_name not in dataset.variables:
                     raise ValueError(f"{description}: falta {field_name} para el actor {actor['type']}.")
 
-        time = dataset["time"]
-        valid_times = [value.replace(tzinfo=timezone.utc) for value in num2date(
-            time[:], time.units, calendar=getattr(time, "calendar", "standard"),
-            only_use_cftime_datetimes=False,
-        )]
+        valid_times = [time.replace(tzinfo=timezone.utc) for time in read_native_times(dataset["time"])]
         longitude, latitude = dataset["longitude"][:], dataset["latitude"][:]
         return {
             "reference": reference, "center": center, "model": model, "valid_times": valid_times,
             "description": description, "visualization_fields": visualization_fields,
+            "shading_fields": shading_fields,
             "filled_contour_fields": filled_contour_fields, "offset_fields": offset_fields,
             "area": {
                 "west": float(longitude.min()), "east": float(longitude.max()),
@@ -258,14 +274,15 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
         if preparation is not None:
             preparation = {
                 **preparation,
-                "variables": {**preparation["variables"], **metadata["visualization_fields"]},
+                "variables": {**metadata["shading_fields"], **preparation["variables"], **metadata["visualization_fields"]},
                 "offset_fields": metadata["offset_fields"],
             }
         if reuse_temporal and preparation is None:
             raise ValueError("No hay un NetCDF de visualización reutilizable: esta animación lee directamente el NetCDF estandarizado.")
 
         stage = "selección de plazos nativos"
-        valid_times = metadata["valid_times"]
+        source_times = metadata["valid_times"]
+        valid_times = source_times
         if timeline := animation.get("timeline"):
             first_hour, last_hour = timeline["min_forecast_hours"], timeline["max_forecast_hours"]
             valid_times = [time for time in valid_times if first_hour * 3600
@@ -285,7 +302,7 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
             if not matching_times:
                 raise ValueError(f"{metadata['description']}: el plazo +{frame_hour:g} h no está en la selección nativa.")
             requested_time = matching_times[0]
-            # El batch nativo parte del primer tiempo de la corrida.
+            # El batch captura desde el inicio de la ventana hasta el plazo solicitado.
             valid_times = valid_times[:valid_times.index(requested_time) + 1]
 
         stage = "preparación de la carpeta de trabajo"
@@ -315,6 +332,13 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
 
         stage = "selección de niveles y comprobación de secciones horizontales"
         metadata["section_levels"] = select_section_levels(visualization_file, metadata, scene, animation["actors"])
+
+        if mode != "open" and preparation is None and valid_times[0] != source_times[0]:
+            # Met.3D empieza el batch en el primer tiempo que encuentra en el NetCDF.
+            stage = "recorte de la ventana nativa para Met.3D"
+            visualization_file = runtime / "forecast_window.nc"
+            write_forecast_window(netcdf_file, visualization_file, source_times.index(valid_times[0]),
+                                  source_times.index(metadata["valid_times"][-1]))
 
         stage = "preparación de sesión y actores"
         actor_files = write_scene(runtime, visualization_file, scene, animation, metadata, valid_times,

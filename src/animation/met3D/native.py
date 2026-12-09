@@ -260,24 +260,23 @@ def prepare_accumulation_note(note: dict, reference: datetime, suffix: str = "")
     }
 
 
-def prepare_surface_shading(shading: dict, reference: datetime, description: str) -> dict:
-    """Prepara la transferencia de lluvia y el texto de su período de acumulación."""
+def prepare_surface_shading(shading: dict, description: str) -> dict:
+    """Prepara la transferencia continua de un campo de superficie."""
     minimum, maximum = shading["minimum"], shading["maximum"]
     opacity, steps = shading["opacity"], shading["colour_steps"]
-    if shading["accumulation"] != "since_forecast_initialization":
-        raise ValueError(f"{description}: se requiere precipitación acumulada desde la inicialización.")
-    if shading["transparent_zero"] is not False:
-        raise ValueError(f"{description}: el pseudocolor de precipitación requiere transparent_zero: false.")
-    if not (0 <= minimum < maximum and isfinite(maximum) and 0 <= opacity <= 1
+    if shading.get("transparent_zero", False) is not False:
+        raise ValueError(f"{description}: el pseudocolor de superficie requiere transparent_zero: false.")
+    if "accumulation" in shading and minimum < 0:
+        raise ValueError(f"{description}: el mínimo de precipitación acumulada debe ser no negativo.")
+    if not (isfinite(minimum) and isfinite(maximum) and minimum < maximum and 0 <= opacity <= 1
             and type(steps) is int and steps >= 2):
-        raise ValueError(f"{description}: rango, opacidad o número de pasos inválidos para la precipitación.")
+        raise ValueError(f"{description}: rango, opacidad o número de pasos inválidos para el sombreado.")
     return {
         **shading,
         "minimum_data": minimum, "maximum_data": maximum, "value_scale": 1,
         "extend_below_min": True, "extend_above_max": True,
         "colourbar_rectangle": qt_legend_rectangle(shading["legend_position"], description),
         "variable": qt_actor_variable(shading["field"], "surface"),
-        "note": prepare_accumulation_note(shading["note"], reference, f" | Color saturado >= {maximum} mm"),
     }
 
 
@@ -466,9 +465,12 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
             actor["variable"] = qt_actor_variable(actor["field"], "surface")
             if shading := actor.get("shading"):
                 description = f"{metadata['description']}, {shading['field']} sobre {actor['field']}"
-                actor["shading"] = prepare_surface_shading(shading, metadata["reference"], description)
+                actor["shading"] = prepare_surface_shading(shading, description)
                 native_actors.append(("colourbar", f"{index:02d}_surface_colourbar", actor["shading"]))
-                native_actors.append(("accumulation_note", f"{index:02d}_accumulation_note", actor["shading"]["note"]))
+                if "accumulation" in shading:
+                    suffix = f" | Color saturado >= {shading['maximum']} mm"
+                    note = prepare_accumulation_note(shading["note"], metadata["reference"], suffix)
+                    native_actors.append(("accumulation_note", f"{index:02d}_accumulation_note", note))
         elif actor_type == "valid_time":
             position = actor["position"]
             encoded_position = qt_bytes(struct.pack(">I2d", 26, position["x"], position["y"]))

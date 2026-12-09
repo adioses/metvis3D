@@ -1,9 +1,12 @@
 """Selecciona el nivel nativo y comprueba los datos de las secciones."""
 
+from datetime import timezone
 from pathlib import Path
 
 from netCDF4 import Dataset
 import numpy as np
+
+from .netcdf import read_native_times
 
 
 def select_section_levels(netcdf_file: Path, metadata: dict, scene: dict,
@@ -21,6 +24,17 @@ def select_section_levels(netcdf_file: Path, metadata: dict, scene: dict,
         levels = np.ma.asarray(dataset["lev"][:], dtype=float).filled(np.nan)
         if not levels.size or not np.isfinite(levels).all() or np.any(np.diff(levels) >= 0):
             raise ValueError(f"{description}: los niveles nativos deben ser finitos y descendentes.")
+
+        # El NetCDF directo conserva sus plazos anteriores a la ventana de la animación.
+        native_times = read_native_times(dataset["time"])
+        time_indexes = {time.replace(tzinfo=timezone.utc): index for index, time in enumerate(native_times)}
+        if len(time_indexes) != len(native_times):
+            raise ValueError(f"{description}: el NetCDF contiene plazos nativos duplicados.")
+        selected_times = []
+        for valid_time in metadata["valid_times"]:
+            if valid_time not in time_indexes:
+                raise ValueError(f"{description}: falta el plazo nativo {valid_time} en el NetCDF de las secciones.")
+            selected_times.append((time_indexes[valid_time], valid_time))
 
         for section in sections:
             name = section["name"]
@@ -68,7 +82,7 @@ def select_section_levels(netcdf_file: Path, metadata: dict, scene: dict,
                 if units is not None and getattr(field, "units", "") != units:
                     raise ValueError(f"{section_description}: {variable} requiere unidades {units}.")
 
-            for time_index, valid_time in enumerate(metadata["valid_times"]):
+            for time_index, valid_time in selected_times:
                 valid_wind = []
                 for variable in required_fields:
                     values = np.ma.masked_invalid(dataset[variable][time_index, level_index])

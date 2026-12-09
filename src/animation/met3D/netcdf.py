@@ -10,6 +10,34 @@ import numpy as np
 from netCDF4 import Dataset, default_fillvals, num2date
 
 
+def read_native_times(time) -> list[datetime]:
+    """Decodifica los plazos nativos del NetCDF en UTC sin zona horaria."""
+    return list(num2date(time[:], time.units, calendar=getattr(time, "calendar", "standard"),
+                         only_use_cftime_datetimes=False))
+
+
+def write_forecast_window(netcdf_file: Path, netcdf_output: Path, first_index: int, last_index: int) -> None:
+    """Copia la ventana nativa sin modificar los campos, la malla ni los NoData."""
+    with Dataset(netcdf_file, "r") as source, Dataset(netcdf_output, "w") as window:
+        window.setncatts({name: source.getncattr(name) for name in source.ncattrs()})
+        source.set_auto_maskandscale(False)
+        for name, dimension in source.dimensions.items():
+            count = last_index - first_index + 1 if name == "time" else len(dimension)
+            window.createDimension(name, None if dimension.isunlimited() else count)
+        for name, field in source.variables.items():
+            variable = window.createVariable(name, field.dtype, field.dimensions,
+                                             fill_value=getattr(field, "_FillValue", None),
+                                             zlib="time" in field.dimensions and field.ndim > 1)
+            variable.setncatts({key: field.getncattr(key) for key in field.ncattrs() if key != "_FillValue"})
+            variable.set_auto_maskandscale(False)
+            if "time" not in field.dimensions:
+                variable[...] = field[...]
+                continue
+            leading_axes = (slice(None),) * field.dimensions.index("time")
+            for index, source_index in enumerate(range(first_index, last_index + 1)):
+                variable[leading_axes + (index,)] = field[leading_axes + (source_index,)]
+
+
 def pressure_level_mask(
     pressure_levels_hpa: np.ndarray,
     surface_pressure_pa: np.ma.MaskedArray,
@@ -94,8 +122,7 @@ def prepare_visualization_data(
 
         # Asociar cada tiempo solicitado con su muestra nativa, sin interpolación temporal.
         time = source["time"]
-        source_times = list(num2date(time[:], time.units, calendar=getattr(time, "calendar", "standard"),
-                                     only_use_cftime_datetimes=False))
+        source_times = read_native_times(time)
         if any(later <= earlier for earlier, later in zip(source_times, source_times[1:])):
             raise RuntimeError(f"{description}: el NetCDF contiene tiempos duplicados o desordenados.")
         if not valid_times or any(later <= earlier for earlier, later in zip(valid_times, valid_times[1:])):
