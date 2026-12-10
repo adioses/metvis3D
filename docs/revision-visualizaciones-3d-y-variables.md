@@ -9,10 +9,10 @@ contrato de datos.
 **Actualización de producto, 2026-11-17:** se aprobó la composición de
 anticiclones con PNM por rangos y partículas de viento con rastros de seis
 horas en todo el dominio disponible de Sudamérica. La referencia comprobada
-es IFS del 2026-09-03 00 UTC. La configuración vigente, sus límites y su
-reproducción se describen en [la guía Met.3D](met3d.md#anticiclones);
-la investigación y los demás productos propuestos en esta revisión mantienen
-su alcance original.
+es IFS del 2026-09-03 00 UTC. La [receta vigente de anticiclones](met3D/recipes.md#anticiclones)
+describe la configuración y los campos requeridos. La [guía de animaciones](animations.md#met3d)
+explica cómo ejecutar el lanzador común. La investigación y los demás
+productos propuestos en esta revisión mantienen su alcance original.
 
 ## 1. Propósito y límites de esta revisión
 

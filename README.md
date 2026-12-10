@@ -19,7 +19,7 @@ visualizaciones y animaciones 3D reproducibles.
 config/       Configuración versionada de conversión, análisis y animaciones.
 src/          Paquetes Python de estandarización y visualización.
 notebooks/    Exploración y ajuste visual; no contiene lógica operativa única.
-met3D/        Sesión y plantillas nativas de Met.3D.
+src/animation/met3D/  Motor, sesión y plantillas nativas de Met.3D.
 paraview/     Scripts de render ParaView y datos temporales descartables.
 assets/       DEM, límites, paletas meteorológicas y recursos institucionales.
 data/         Datos de trabajo no versionados.
@@ -44,26 +44,9 @@ para ParaView. `paraview/render_cache/` contiene los fotogramas de trabajo.
 Ambos directorios son descartables; los videos aprobados se escriben en
 `outputs/`.
 
-Las guías operativas para generar videos y ajustar cámaras están en:
-
-- `docs/met3d.md`
-- `docs/paraview.md`
-
-La composición aprobada de anticiclones en Met.3D combina presión al nivel del
-mar por rangos con partículas de viento y rastros de seis horas en todo el
-dominio disponible de Sudamérica. La referencia es IFS del 2026-09-03 00 UTC,
-de +0 a +120 h. La configuración está en
-`config/met3d/animations/south_america_anticyclones.yaml` y la paleta en
-`assets/colormaps/mean_sea_level_pressure.yaml`.
-
-```bash
-conda run -n metvis3d python scripts/run_met3d_anticyclones.py \
-  --netcdf data/standardized/ecmwf-ifs_20260903_00Z.nc \
-  --render
-```
-
-Las opciones de apertura, reutilización del temporal y las verificaciones se
-describen en [la guía Met.3D](docs/met3d.md#anticiclones).
+- [Guía de animaciones con Met.3D](docs/animations.md#met3d)
+- [Referencia de las recetas oficiales de Met.3D](docs/met3D/recipes.md)
+- [Guía de ParaView](docs/paraview.md)
 
 ## Conversión GRIB2 a NetCDF
 
@@ -148,7 +131,9 @@ puerto se configuran en `website/config/website.yaml`; actualmente escucha en
 `0.0.0.0:8050`. Detener con **Ctrl+C**. Si cambia esa configuración, detener y
 volver a iniciar el proceso para aplicarla.
 
-La preparación manual de contenido se ejecuta con:
+La [entrega directa desde Met.3D](docs/animations.md#productos-y-entrega-a-la-web)
+se configura en la receta. El importador manual de videos de referencia se
+ejecuta con este comando.
 
 ```bash
 conda run --no-capture-output -n metvis3d-web python website/scripts/publish_videos.py

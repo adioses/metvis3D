@@ -163,8 +163,8 @@ queda preparado para la máquina final.
   comprobó reutilización sin modificar el temporal, rechazo de preparaciones
   incompatibles y regeneración predeterminada; un render de RH en grises
   conservó la opacidad 0.2 y la capa 1000–700 hPa. DANA y jet mantuvieron su
-  preparación. Los casos y el procedimiento están en `docs/met3d.md`; queda
-  conservar evidencia del video completo con la configuración final elegida.
+  preparación. En esa revisión quedó pendiente conservar evidencia del video
+  completo con la configuración final elegida.
 - La versión anterior de friaje usaba isosuperficie de TPE y DVR de nubosidad.
   Su corrida GFS del 2026-10-14 produjo un MP4 H.264 de 1920×1080, 41
   fotogramas a 6 fps y 6.833333 s, con verificación exacta de 123 volúmenes,
@@ -181,7 +181,7 @@ queda preparado para la máquina final.
   rutina C++ de Met.3D en 28 904 puntos, con diferencia máxima de 0 K en
   float32 y sin diferencias de clasificación. Pasaron los casos manuales de
   máscaras, ausencia de cruces y nivel/plazo ausente; el NetCDF original
-  conserva su SHA-256. Uso y verificaciones en `docs/friaje-tpe-2d.md`.
+  conserva su SHA-256. Uso y verificaciones en `docs/analysis_friaje-tpe-2d.md`.
   La siguiente actividad es revisar la evolución horizontal del umbral con el
   usuario antes de ajustar la interpretación de la animación 3D.
 - Se implementó el diagnóstico de T2m con diferencias exactas a 24 h, mapas
@@ -196,7 +196,8 @@ queda preparado para la máquina final.
   durante todos los tiempos: la falta de esa isosuperficie no implica ausencia
   de enfriamiento superficial. Los resultados son de modelo y no confirman
   por sí solos un friaje observado. Procedimiento y análisis en
-  `docs/friaje-temperatura-2m.md`; productos en `outputs/analysis/friaje-tmp2m/`.
+  `docs/analysis_friaje-temperatura-2m.md`. Los productos se guardaron en
+  `outputs/analysis/friaje-tmp2m/`.
   Queda revisar la coherencia del ingreso frío y la pertinencia del umbral
   con el usuario antes de cambiar la corrida o la animación.
 - Se repitió el diagnóstico T2m con IFS de 2026-06-20: 65 mapas, 57 ventanas
@@ -210,8 +211,9 @@ queda preparado para la máquina final.
   esas muestras con mínimas diarias ni se ha validado el archivo como evento
   definitivo de friaje. En las tres referencias no hay TPE < 320 K a
   925/850/700 hPa; Puerto Maldonado alcanza 320.41 K a 925 hPa. Resultados y
-  reproducción en `docs/friaje-temperatura-2m.md`; queda revisar los mapas
-  nocturnos con el usuario antes de seleccionar el evento para la animación.
+  reproducción en `docs/analysis_friaje-temperatura-2m.md`. Queda revisar
+  los mapas nocturnos con el usuario antes de seleccionar el evento para
+  la animación.
 - Se generó el análisis TPE 2D para la misma corrida IFS de 2026-06-20,
   conservando `south_america`, los niveles 925/850/700 hPa y TPE < 320 K:
   65 PNG, PDF de 65 páginas y 195 filas de estadística. La relectura del
@@ -220,7 +222,7 @@ queda preparado para la máquina final.
   referencias amazónicas a esos niveles; Puerto Maldonado alcanza 320.41 K
   a 925 hPa el 25/06 a las 12 UTC. Esto no invalida el enfriamiento nocturno
   de T2m ni permite clasificar por sí solo el evento. Resultados y ejecución
-  en `docs/friaje-tpe-2d.md`, productos en
+  en `docs/analysis_friaje-tpe-2d.md`, productos en
   `outputs/analysis/friaje-tpe/ecmwf-ifs/20260620_00Z/`. Queda revisar la
   señal del umbral con el usuario antes de ajustar la animación.
 - Se aplicó el mismo análisis TPE a GFS de 2026-06-20: 81 PNG, PDF de
@@ -231,7 +233,8 @@ queda preparado para la máquina final.
   no hay cruces en las otras ocho series de referencia. Restringiendo GFS
   a las 65 horas comunes con IFS, se conserva el cruce de las 12 UTC,
   mientras IFS permanece sobre el umbral. Resultados en
-  `docs/friaje-tpe-2d.md` y `outputs/analysis/friaje-tpe/ncep-gfs/20260620_00Z/`.
+  `docs/analysis_friaje-tpe-2d.md` y
+  `outputs/analysis/friaje-tpe/ncep-gfs/20260620_00Z/`.
   Queda revisar esta señal localizada antes de elegir el evento o ajustar
   la animación; esta ejecución corresponde únicamente al diagnóstico TPE.
 - La revisión temporal de IFS del 2026-06-20 confirmó 65 tiempos ordenados y
@@ -242,12 +245,10 @@ queda preparado para la máquina final.
   2026-06-26 00 y 06 UTC. Desde la revisión del 2026-11-17, la regularidad
   se comprueba sólo sobre la selección: `first_hours` hasta +120 o +144 h
   permite abrir/renderizar el tramo regular sin modificar el calendario.
-- Se actualizaron `docs/met3d.md` y las decisiones D-010/D-014 para reflejar
-  el producto aceptado y `--reuse-temporal`. El documento
-  `docs/friaje-flujo-calculo-y-visualizacion.md` conserva la descripción
-  anterior de isosuperficie/nubosidad y su ciclo de vida del temporal; su
-  actualización queda pendiente. Para operar el producto vigente se utiliza
-  la guía `docs/met3d.md`.
+- Las decisiones D-010 y D-014 registran el producto aceptado y la
+  reutilización del temporal en esa etapa. La operación actual se describe
+  en la [guía de animaciones](../docs/animations.md#met3d) y en la
+  [receta de Friaje](../docs/met3D/recipes.md#friaje).
 
 - La composición de anticiclones fue aprobada el 2026-11-17 a partir del
   fotograma IFS válido el 2026-09-05 12 UTC (+60 h). Combina PNM con 18
@@ -257,9 +258,9 @@ queda preparado para la máquina final.
   reconstruyen hacia atrás hasta seis horas desde una malla fija de posiciones
   actuales; al inicio se muestra sólo la historia disponible. El MP4 de
   referencia selecciona +0 a +120 h de IFS del 2026-09-03 00 UTC, 41
-  fotogramas a 1920×1080 y 6 fps. La paleta reside en `assets/colormaps/`;
-  configuración, reproducción y verificaciones en `docs/met3d.md` y decisión
-  D-015. Los productos y evidencias se conservan en
+  fotogramas a 1920×1080 y 6 fps. La decisión D-015 registra esa composición.
+  La [receta de anticiclones](../docs/met3D/recipes.md#anticiclones) describe
+  la configuración vigente. Los productos y evidencias se conservan en
   `outputs/met3d/anticyclones/ecmwf-ifs/`. Esta aprobación corresponde al
   diseño visual; sigue pendiente su validación meteorológica y con otros
   modelos.

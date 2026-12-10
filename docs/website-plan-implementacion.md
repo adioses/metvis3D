@@ -82,9 +82,9 @@ no mostrar productos pendientes o combinaciones sin datos.
 | Videos de referencia | `outputs/20261106/outputs/` |
 | Configuraciones Met.3D | `config/met3d/animations/` y `config/met3d/scenes/` |
 | Configuraciones ParaView | `config/paraview/animations/` y `config/paraview/scenes/` |
-| Flujo Met.3D | `src/visualize/met3d_animation.py` y `src/visualize/met3D/` |
+| Flujo Met.3D | `scripts/run_met3d_animation.py` y `src/animation/met3D/` |
 | Flujo ParaView | `src/visualize/paraview/animation.py` |
-| Guías científicas | `docs/met3d.md` y `docs/paraview.md` |
+| Guías científicas | [Animaciones Met.3D](animations.md#met3d) y `docs/paraview.md` |
 | Recursos de identidad | `/home/alen/Documents/Codex/2026-11-20/qu/outputs/identidad-observatorio/` |
 
 Al preparar este documento no existe `website/`. La carpeta de referencia contiene

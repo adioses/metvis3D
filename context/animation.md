@@ -41,3 +41,6 @@ carpeta de la colección correspondiente, `recent` o `historical`, bajo la
 raíz de videos configurada por la web. El catálogo descubre el MP4 y, cuando
 existe, su JPG del mismo nombre base. La escritura en la carpeta configurada
 completa la entrega.
+
+La [guía de animaciones](../docs/animations.md) describe la operación del
+lanzador y enlaza la referencia de configuración de Met.3D.

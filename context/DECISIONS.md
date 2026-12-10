@@ -213,8 +213,9 @@ configurada. El temporal no contiene TPE calculada; su preparación conserva
 el NetCDF estandarizado sin alterarlo, interpolar campos ni completar valores.
 
 La variante anterior de isosuperficie de TPE y cobertura nubosa queda como
-antecedente, con sus verificaciones históricas en `docs/met3d.md`. El IFS de
-junio dispone de las variables del producto actual; D-010 permite seleccionar
+antecedente. La [receta vigente de Friaje](../docs/met3D/recipes.md#friaje) usa
+el DVR de TPE y RH. El IFS de junio dispone de las variables de la composición
+aprobada en esta decisión. D-010 permite seleccionar
 su tramo regular y mantiene pendiente el recorrido completo mixto. La
 composición aceptada no implica que el render de todas las corridas y modelos
 haya sido validado.
@@ -251,7 +252,8 @@ máscara bajo superficie, incluida la orografía andina. El caso IFS llega a
 sin alterar la grilla, los niveles ni el NetCDF estandarizado. La aprobación
 fija el diseño visual y no confirma detección automática de centros,
 validación meteorológica del fenómeno ni compatibilidad probada con otros
-modelos. Uso y comprobaciones en `docs/met3d.md`, sección Anticiclones.
+modelos. La composición del lanzador común se describe en la
+[receta vigente de anticiclones](../docs/met3D/recipes.md#anticiclones).
 
 ## D-016 — Web Visualizaciones 3D y operación según la máquina
 

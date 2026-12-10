@@ -66,9 +66,35 @@ se configuran en `cartography`; no se descargan mapas durante la ejecución.
 La función `equivalent_potential_temperature_bolton` reproduce las ecuaciones
 15 y 43 de Bolton (1980), utilizadas por
 [`equivalentPotentialTemperature_K_Bolton` de Met.3D](https://gitlab.com/wxmetvis/met.3d/-/blob/master/src/util/metroutines.cpp).
-Convierte humedad específica a razón de mezcla, calcula presión de vapor,
-punto de rocío y temperatura de condensación, y finalmente TPE. Para humedad
-nula se utiliza el límite seco de la misma ecuación.
+El cálculo parte de la temperatura absoluta $T$ en K, la humedad específica
+$q$ en kg/kg y la presión isobárica $p$ en hPa. Para $q>0$, la razón de
+mezcla $r$ está en kg/kg, $r_g$ en g/kg y la presión de vapor $e$ en hPa.
+
+$$
+r=\frac{q}{1-q},\qquad r_g=1000r,\qquad e=\frac{pr}{0.622+r}
+$$
+
+El punto de rocío $T_d$ y la temperatura del nivel de condensación $T_L$
+se expresan en K. El cálculo usa el logaritmo natural.
+
+$$
+T_d=\frac{243.5}{17.67/\ln(e/6.112)-1}+273.15,
+\qquad T_L=\left[\frac{1}{T_d-56}+\frac{\ln(T/T_d)}{800}\right]^{-1}+56
+$$
+
+La TPE se expresa en K y usa una presión de referencia de 1000 hPa.
+
+$$
+\theta_e=T\left(\frac{1000}{p}\right)^{0.2854(1-0.28\times10^{-3}r_g)}
+\exp\left[\left(\frac{3.376}{T_L}-2.54\times10^{-3}\right)
+r_g\left(1+0.81\times10^{-3}r_g\right)\right]
+$$
+
+Para $q=0$ se usa el límite seco $\theta_e=T(1000/p)^{0.2854}$. El cálculo
+excluye las celdas bajo superficie y las que carecen de temperatura, humedad
+específica o presión superficial. En las celdas válidas exige $T>0$ y
+$0\leq q<1$. Un valor fuera de estos intervalos o un resultado no finito
+detiene el análisis.
 
 Los cálculos intermedios son `float64` y el resultado se convierte a
 `float32`, como el campo derivado de Met.3D, antes de aplicar el umbral.
