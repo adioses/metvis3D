@@ -1,86 +1,43 @@
 # Estandarización de datos meteorológicos
 
-La librería prepara un NetCDF común a partir de archivos de pronóstico GRIB2
-o pares diarios de reanálisis ERA5 en GRIB1. Se puede ejecutar como un
-proceso independiente y entregar sus archivos a distintos consumidores.
+La estandarización prepara un NetCDF común por corrida de pronóstico o ventana
+de reanálisis. El NetCDF se puede usar de forma independiente y sirve como
+entrada para la animación en el flujo estandarización → animación → sitio web.
 
 ## Entradas y tiempos
 
-- **Pronóstico GRIB2.** Cada conversión reúne al menos tres archivos de una
-  corrida, con una hora de inicialización y una grilla comunes y un archivo
-  por tiempo válido. El lanzador construye la lista de archivos esperados
-  a partir de la fecha, el ciclo y el horizonte inclusivo en el YAML de
-  cada modelo. Detiene la ejecución si falta un archivo previsto.
-  [Guía práctica GRIB2](../docs/grib2-guia-practica.md).
-- **Reanálisis ERA5.** Los pares diarios de presión y superficie se
-  traducen a GRIB2 y se agrupan por tiempo válido para reutilizar el
-  escritor. El origen de `time` es el inicio UTC de la ventana.
-  [Guía de ERA5](../docs/era5-grib1.md).
-- **Cadencia para animación.** La librería admite intervalos variables y
-  conserva los tiempos válidos. Para producir videos se elige una ventana
-  con un paso constante desde la conversión. Un ejemplo probado es IFS
-  del 3 de septiembre de 2026 a las 00 UTC, de +0 a +120 h cada 3 h.
-  El tramo posterior a +144 h del YAML de IFS queda fuera de esta
-  comprobación. [Configuración IFS](../config/models/ifs.yaml).
+- **Pronóstico GRIB2.** Se requieren al menos tres archivos de una corrida,
+  con una referencia de inicialización, un dominio y una grilla comunes. Cada
+  archivo corresponde a un tiempo válido distinto. El lanzador calcula los
+  archivos esperados con la fecha, el ciclo UTC y el horizonte inclusivo según
+  el calendario del modelo. La conversión se detiene si falta un archivo
+  esperado. [Características de los datos GRIB2](../docs/standardize/grib2-description.md).
+- **Reanálisis ERA5.** El adaptador prepara GRIB2 por tiempo válido a partir de
+  los pares diarios GRIB1 de presión y superficie y reutiliza el escritor
+  común. La referencia es el inicio UTC de la ventana solicitada.
+  [Preparación de ERA5](../docs/standardize/era5-grib1.md).
 
 ## Contrato NetCDF
 
+El archivo declara `Conventions=CF-1.10`.
+
 | Aspecto | Regla |
 |---|---|
-| Archivo | Un NetCDF por corrida o ventana, con nombre `{center}-{model}_{YYYYmmdd}_{HH}Z.nc`. El nombre identifica la inicialización del pronóstico o el inicio del reanálisis. El conversor rechaza una salida existente. |
-| Coordenadas | `time` expresa horas desde la referencia. Si hay campos isobáricos, `lev` conserva los niveles del GRIB ordenados de mayor a menor presión, con unidades `millibars` y `positive=down`. `latitude` y `longitude` son ejes geográficos en grados. El archivo declara `Conventions=CF-1.10`. |
-| Dimensiones | Los campos isobáricos usan `(time, lev, latitude, longitude)`. Los campos con una sola descripción vertical fuera del eje isobárico usan `(time, latitude, longitude)`. |
-| Grilla | El conversor conserva los puntos de la grilla geográfica rectangular. El recorte opcional usa `(oeste, sur, este, norte)` en −180° a 180°, dentro del dominio y sin cruzar el antimeridiano. Las columnas se ordenan junto con sus coordenadas según la convención de longitud. |
-| Valores y precisión | Los campos se escriben como `float32` con compresión `zlib` y cuantización `least_significant_digit=2` por defecto. El YAML admite excepciones por variable. `spfhprs: full` conserva la humedad específica en `kg/kg` sin cuantización adicional. |
-| Selección y remapeos | La selección usa los nombres finales del NetCDF. Los remapeos YAML fijan el nombre, la descripción y las unidades, y aplican un factor y un desplazamiento cuando corresponde. Se conservan la firma, la información de tablas, la superficie y el tipo de proceso estadístico. |
-| No data | Se utiliza [bitmap de GRIB2](#celdas-ausentes) para determinar los no datos desde la fuente inicial. |
+| Nombre e identidad | `{center}-{model}_{YYYYMMDD}_{HH}Z.nc`. Los atributos globales `center` y `model` identifican la fuente. `forecast_date` registra la inicialización UTC del pronóstico o el inicio UTC de la ventana ERA5 y fija la fecha y hora del nombre. También se registran `domain` y `longitude_convention`. |
+| Tiempo | `time` contiene los tiempos válidos en orden cronológico, expresados en horas transcurridas desde la referencia registrada en `forecast_date`. La dimensión es ilimitada. |
+| Presión | Si hay campos isobáricos, `lev` conserva los niveles nativos en orden de mayor a menor presión, con `units=millibars`, `standard_name=air_pressure` y `positive=down`. |
+| Grilla | `latitude` y `longitude` son ejes de la grilla geográfica rectangular, en `degrees_north` y `degrees_east`. El conversor ordena las columnas junto con sus longitudes. El recorte opcional selecciona puntos nativos de la grilla sin interpolación ni remuestreo. |
+| Dimensiones | Los campos isobáricos usan `(time, lev, latitude, longitude)`. Los demás campos admitidos tienen una sola descripción vertical y usan `(time, latitude, longitude)`. |
+| Precisión | Las variables se escriben como `float32` con compresión `zlib` y `least_significant_digit=2` por defecto. El YAML puede indicar otra precisión o desactivar la cuantización adicional por variable. |
+| Identidad del campo | Cada variable registra la firma en `parameter_signature`, el centro y las tablas en `parameter_info`, la superficie en `surface_code` y `surface_name`, y el proceso en `statistical_process`. Cuando se aplica un remapeo, se registran su factor y desplazamiento. El intervalo de un campo estadístico se consulta en el GRIB de origen. |
+| Datos ausentes | El conversor usa el bitmap original para identificar las celdas ausentes de un mensaje GRIB2. Esas celdas y las posiciones sin mensaje quedan con el valor declarado en `_FillValue` y `missing_value`. |
 
-Los YAML de los modelos determinan las rutas, los plazos o la cadencia y
-la selección de campos. Las equivalencias entre parámetros se registran
-en las definiciones GRIB2. [Configuraciones de modelos](../config/models) y
-[definiciones GRIB2](../config/grib2-definitions.yaml).
+## Entrega a animación
 
-### Celdas ausentes
+La estandarización conserva los tiempos válidos nativos y admite intervalos
+variables. Para animar, seleccione una corrida o ventana con paso uniforme que
+incluya los campos, niveles y unidades requeridos por la receta. Los valores
+ausentes se conservan en la entrega. [Reglas de animación](animation.md).
 
-La sección 6 del formato GRIB2 define el *bitmap*. Este mapa
-indica, para cada punto de la grilla, si el mensaje contiene un dato o si el
-dato está ausente.
-[Especificación GRIB2, sección 6](https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_sect6.shtml).
-
-El conversor usa el bitmap del mensaje original porque, en los casos observados,
-PyGRIB puede marcar por error como ausentes algunos valores meteorológicos
-debido a un Bug de la libreria
-
-## Pruebas manuales de pronóstico
-
-Se ejecutó una conversión corta por modelo en el entorno `metvis3d`, con
-tres plazos por corrida y un recorte común. En las cuatro salidas se
-comprobaron los tiempos, la presencia de todas las variables configuradas,
-el orden de los niveles y las longitudes, las dimensiones de `tmp2m` y
-`tmpprs` y la precisión de `spfhprs`.
-
-| Modelo | Corrida UTC | Plazos probados (h) | Variables | Niveles |
-|---|---|---|---:|---:|
-| [IFS](../config/models/ifs.yaml) | 2026-09-03 00Z | 0, 3, 6 | 14 | 13 |
-| [GFS](../config/models/gfs.yaml) | 2026-08-16 00Z | 0, 3, 6 | 14 | 26 |
-| [WRF](../config/models/wrf.yaml) | 2026-06-20 00Z | 0, 6, 12 | 13 | 16 |
-| [ETA](../config/models/eta.yaml) | 2026-06-20 00Z | 0, 6, 12 | 13 | 17 |
-
-Para reproducir las pruebas, abra una terminal en la raíz del repositorio
-con el entorno `metvis3d` activo. Use el modelo, la fecha y el último
-plazo de la tabla. El ejemplo corresponde a IFS.
-
-~~~bash
-python scripts/convert_grib2_to_netcdf.py \
-  --model ifs --date 20260903 --cycle-hour 00 --forecast-hours 6 \
-  --area -79 -11 -75 -8 --output-directory outputs/validacion/estandarizacion
-
-ncdump -h \
-  outputs/validacion/estandarizacion/ecmwf-ifs_20260903_00Z.nc
-~~~
-
-Estas pruebas verifican la estructura y la selección de campos de cada
-salida. Para la comparación científica con los originales, contraste los
-tiempos, niveles, unidades, máscaras y valores, con tolerancias según la
-precisión aplicada. Para ERA5, el ejemplo reproducible cruza medianoche.
-[Comprobación de ERA5](../docs/era5-grib1.md#prueba-con-los-datos-disponibles).
+La [guía de estandarización](../docs/standardize.md) describe cómo ejecutar
+los lanzadores y enlaza las referencias de configuración e inventario.

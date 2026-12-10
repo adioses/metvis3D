@@ -1,14 +1,10 @@
 # metvis3d
 
-Base de desarrollo para estandarizar datos meteorológicos GRIB2 y producir
-visualizaciones y animaciones 3D reproducibles.
+El proyecto estandariza datos meteorológicos de pronóstico y reanálisis,
+produce animaciones 3D reproducibles y las publica en un sitio web.
 
 ## Decisiones iniciales
 
-- Un NetCDF CF por modelo y corrida.
-- Variables de superficie: `(time, latitude, longitude)`.
-- Variables atmosféricas: `(time, lev, latitude, longitude)`.
-- Los niveles de presión se conservan tal como los entrega cada modelo.
 - Jupyter Lab sirve para ajustar configuraciones; la ejecución repetible se
   realiza mediante comandos Python y archivos YAML.
 - ParaView y Met.3D generan videos desde configuraciones y scripts reproducibles.
@@ -48,30 +44,12 @@ Ambos directorios son descartables; los videos aprobados se escriben en
 - [Referencia de las recetas oficiales de Met.3D](docs/met3D/recipes.md)
 - [Guía de ParaView](docs/paraview.md)
 
-## Conversión GRIB2 a NetCDF
+## Estandarización
 
-El lanzador operativo recibe modelo, fecha de inicialización, ciclo y horizonte
-de una única corrida. Lee de la configuración versionada el centro productor,
-las rutas y nombres de los GRIB2, las variables seleccionadas y la convención
-longitudinal; produce un único NetCDF bajo `data/standardized/`.
-
-```bash
-conda run -n metvis3d python scripts/convert_grib2_to_netcdf.py \
-  --model gfs \
-  --date 20260816 \
-  --cycle-hour 00 \
-  --forecast-hours 120 \
-  --area -130 -56 -10 30
-```
-
-El directorio `data/raw/` debe contener la jerarquía de datos indicada en el
-YAML del modelo. El recorte es opcional; omita `--area` para conservar el
-dominio completo. El proceso se detiene si falta un GRIB2 previsto, los GRIB2
-no corresponden a una misma corrida o el NetCDF final ya existe.
-
-Los modelos operativos disponibles son `gfs` e `ifs`. Los argumentos
-`--dia`, `--hh` y `--horas` son equivalentes a `--date`, `--cycle-hour` y
-`--forecast-hours`, respectivamente.
+La guía de operación explica cómo convertir pronósticos GRIB2 y ventanas
+ERA5 a NetCDF. El contrato define el formato que recibe la etapa de
+animación. [Guía de estandarización](docs/standardize.md) ·
+[Contrato NetCDF](context/standardize.md#contrato-netcdf).
 
 ## Entorno
 
