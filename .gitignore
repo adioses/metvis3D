@@ -29,6 +29,7 @@ assets/boundaries/*
 *.mp4
 *.mov
 *.png
+!/docs/met3D/images/*.png
 *.jpg
 
 # Python y Jupyter

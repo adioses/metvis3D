@@ -225,7 +225,7 @@ relleno de secciones y el DVR. Las opciones de color dependen del actor.
 
 | Forma | Claves y valores |
 | --- | --- |
-| Paleta predefinida | `colourmap` con un nombre de la instalación de Met.3D. Consulte la lista **Predefined** en el editor de la función de transferencia de color. Entre los nombres usados en las recetas están `rainbow`, `hot_wind` y `YlGnBu`. `opacity` es obligatoria en esta modalidad. |
+| Paleta predefinida | `colourmap` con un nombre de la instalación de Met.3D. Consulte el [catálogo visual](#paletas-predefinidas) o la lista **Predefined** en el editor de la función de transferencia de color. `opacity` es obligatoria en esta modalidad. |
 | Rampa HCL | Declare `hue`, `chroma`, `dark_luminance` y `light_luminance`. `hue` es un ángulo en grados y la luminancia se expresa en la escala HCL de 0 a 100. El rango de croma lo determina el editor nativo. Es la forma usada cuando se omiten la paleta predefinida y la rampa RGB. En una sección, `opacity` es opcional en esta forma y vale `1` de manera predeterminada. |
 | Rampa RGB | `colour_rgb`, disponible en el DVR directo con `visible: above`. El color se mantiene fijo y varía la opacidad. |
 | Referencia a una sección | `colour_reference`, disponible en el DVR. Se vincula a una capa de relleno con el mismo campo. |
@@ -237,6 +237,13 @@ admite `true` y `false` e invierte la orientación de la escala. Su valor
 predeterminado es `false`. `colour_steps` es el número entero de pasos de
 color. Los colores de fondo y texto de la leyenda proceden de `appearance`
 en la escena.
+
+### Paletas predefinidas
+
+La lámina muestra las 50 paletas que carga Met.3D 2.0.0b11, incluidas las de
+Scientific Colour Maps 7. Use el nombre exacto de la rampa en `colourmap`.
+
+![Paletas predefinidas de Met.3D. Cada rampa va de valores bajos a altos.](images/paletas-predefinidas.png)
 
 ## `wind_particles`
 
