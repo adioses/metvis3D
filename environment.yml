@@ -22,6 +22,7 @@ dependencies:
   - cftime=1.6.5
   - pyyaml=6.0.3
   - cdsapi=0.7.7
+  - ecmwf-datastores-client=0.6.0
   - jinja2=3.1.6
   - ffmpeg=9.0.2
   - pydantic=2.13.5

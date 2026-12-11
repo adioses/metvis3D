@@ -9,6 +9,16 @@ source:
     pl: "ERA5-{date}-{date}-pl.grib"
     sl: "ERA5-{date}-{date}-sl.grib"
 
+download:
+  product_type: reanalysis
+  time_step_hours: 1
+  area: [-130, -60, -10, 30]  # Oeste, sur, este y norte.
+  pressure_levels: [1000, 950, 925, 900, 850, 800, 750, 700, 600, 500, 450, 400, 350, 300, 250, 200, 150, 100]
+  datasets:
+    pl: reanalysis-era5-pressure-levels
+    sl: reanalysis-era5-single-levels
+  file_template: "ERA5-{start:%Y%m%d}-{end:%Y%m%d}-{product}.grib"
+
 grib2:
   output_directory_template: "data/raw/ERA5/{date}"
 
@@ -18,17 +28,18 @@ standardization:
     spfhprs: full
 
 selected_variables:
-  hgtprs:  {source: pl, param_id: 129, short_name: z}
-  tmpprs:  {source: pl, param_id: 130, short_name: t}
-  ugrdprs: {source: pl, param_id: 131, short_name: u}
-  vgrdprs: {source: pl, param_id: 132, short_name: v}
-  spfhprs: {source: pl, param_id: 133, short_name: q}
-  vvelprs: {source: pl, param_id: 135, short_name: w}
-  rhprs:   {source: pl, param_id: 157, short_name: r}
-  pressfc: {source: sl, param_id: 134, short_name: sp}
-  presmsl: {source: sl, param_id: 151, short_name: msl}
-  tcdcclm: {source: sl, param_id: 164, short_name: tcc}
-  ugrd10m: {source: sl, param_id: 165, short_name: "10u"}
-  vgrd10m: {source: sl, param_id: 166, short_name: "10v"}
-  tmp2m:   {source: sl, param_id: 167, short_name: "2t"}
-  apcpsfc: {source: sl, param_id: 228, short_name: tp}
+  hgtprs:  {source: pl, param_id: 129, short_name: z, cds_name: geopotential}
+  tmpprs:  {source: pl, param_id: 130, short_name: t, cds_name: temperature}
+  ugrdprs: {source: pl, param_id: 131, short_name: u, cds_name: u_component_of_wind}
+  vgrdprs: {source: pl, param_id: 132, short_name: v, cds_name: v_component_of_wind}
+  spfhprs: {source: pl, param_id: 133, short_name: q, cds_name: specific_humidity}
+  vvelprs: {source: pl, param_id: 135, short_name: w, cds_name: vertical_velocity}
+  rhprs:   {source: pl, param_id: 157, short_name: r, cds_name: relative_humidity}
+  tcdcprs: {source: pl, param_id: 248, short_name: cc, cds_name: fraction_of_cloud_cover}
+  pressfc: {source: sl, param_id: 134, short_name: sp, cds_name: surface_pressure}
+  presmsl: {source: sl, param_id: 151, short_name: msl, cds_name: mean_sea_level_pressure}
+  tcdcclm: {source: sl, param_id: 164, short_name: tcc, cds_name: total_cloud_cover}
+  ugrd10m: {source: sl, param_id: 165, short_name: "10u", cds_name: 10m_u_component_of_wind}
+  vgrd10m: {source: sl, param_id: 166, short_name: "10v", cds_name: 10m_v_component_of_wind}
+  tmp2m:   {source: sl, param_id: 167, short_name: "2t", cds_name: 2m_temperature}
+  apcpsfc: {source: sl, param_id: 228, short_name: tp, cds_name: total_precipitation}
