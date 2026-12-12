@@ -27,7 +27,7 @@ selected_variables:
   - tmp2m
   - ugrd10m
   - vgrd10m
-  - prmslmsl
+  - presmsl
   - pressfc
   - apcpsfc
   - tcdcprs

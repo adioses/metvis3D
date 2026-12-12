@@ -38,8 +38,7 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
         reference = (reference.replace(tzinfo=timezone.utc) if reference.tzinfo is None
                      else reference.astimezone(timezone.utc))
         center, model = dataset.center.strip().lower(), dataset.model.strip().lower()
-        model_id = f"{center}-{model}"
-        description = f"{model_id}, corrida {reference:%Y-%m-%d %H:%M UTC}, {netcdf_file.name}"
+        description = f"{center}-{model}, corrida {reference:%Y-%m-%d %H:%M UTC}, {netcdf_file.name}"
         visualization_fields = {}
         shading_fields = {}
         filled_contour_fields = {}
@@ -78,11 +77,7 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
                 layer_description = f"{description}, relleno {name}"
                 if name in filled_contour_fields:
                     raise ValueError(f"{layer_description}: el nombre de la capa está repetido.")
-                if ("name" in field) == ("by_model" in field):
-                    raise ValueError(f"{layer_description}: defina field.name o field.by_model.")
-                if "by_model" in field and model_id not in field["by_model"]:
-                    raise ValueError(f"{layer_description}: falta asignar un campo al modelo.")
-                field_name = field["by_model"][model_id] if "by_model" in field else field["name"]
+                field_name = field["name"]
                 if field_name not in dataset.variables:
                     raise ValueError(f"{layer_description}: falta el campo {field_name}.")
                 variable, units = dataset[field_name], field["units"]

@@ -1,6 +1,5 @@
 # Configuración única del conversor GRIB2 a NetCDF.
-# Se utiliza remapeos para valores parametros reservados para uso local de centros
-# que no son ncep.
+# Los remapeos unifican nombres y unidades de parámetros GRIB2 por centro.
 # Disciplinas trabajadas: 
 # - 0: meteorológica 
 # - 1: hidrológica
@@ -20,7 +19,13 @@ local_definitions_reserved:
 # Cada regla de remapeo exige: (name, units, long_name, factor, offset). 
 # Una regla incompleta o que no pueda aplicarse detiene la conversión.
 remappings:
-  ncep: {}
+  ncep:
+    "0-3-1":
+      name: PRES
+      units: Pa
+      long_name: "Pressure reduced to mean sea level"
+      factor: 1
+      offset: 0
   era5:
     "0-3-4":
       name: HGT

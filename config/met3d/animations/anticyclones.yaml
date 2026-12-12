@@ -22,11 +22,7 @@ actors:
   - type: surface_filled_contours
     name: Presión reducida al nivel del mar
     topography_field: pressfc
-    field:
-      by_model:
-        ecmwf-ifs: presmsl
-        ncep-gfs: prmslmsl
-      units: Pa
+    field: {name: presmsl, units: Pa}
     colourmap_file: assets/colormaps/mean_sea_level_pressure.yaml
     value_scale: 0.01
     # El centrado del relleno se expresa en las unidades nativas del campo.
