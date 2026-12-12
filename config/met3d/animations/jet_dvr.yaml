@@ -6,7 +6,7 @@ domain: intersection
 # Ventana corta para la prueba de la composición.
 timeline:
   min_forecast_hours: 0
-  max_forecast_hours: 48
+  max_forecast_hours: 360
 
 actors:
   - type: basemap

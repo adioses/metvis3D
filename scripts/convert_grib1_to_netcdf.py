@@ -1,4 +1,4 @@
-"""Convierte una ventana de ERA5 desde los pares diarios GRIB1 a un NetCDF."""
+"""Convierte una ventana de ERA5 desde bloques GRIB1 de presión y superficie."""
 
 from __future__ import annotations
 
@@ -16,25 +16,31 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from standardize.era5_grib1_to_grib2 import MODEL_CONFIGURATION, prepare_grib2_files
+from standardize.era5_grib1_to_grib2 import prepare_grib2_files
 from standardize.era5_to_netcdf import ERA5toNetCDF
 
 
+MODEL_CONFIGURATION = PROJECT_ROOT / "config" / "models" / "era5.yaml"
+BLOCK_FILENAME = re.compile(r"ERA5-(?P<start>[0-9]{8})-(?P<end>[0-9]{8})-(?P<product>pl|sl)\.grib")
 logger = logging.getLogger(__name__)
 
 
 def parse_arguments() -> argparse.Namespace:
-    """Lee el inicio UTC, el horizonte y la salida solicitados para ERA5."""
+    """Lee la carpeta de GRIB1 y, opcionalmente, un período dentro de ella."""
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--date", required=True, help="Fecha de inicio UTC en formato YYYYMMDD.")
-    parser.add_argument("--init-hour", type=int, required=True, help="Hora de inicio UTC de ERA5.")
-    parser.add_argument("--forecast-hours", type=int, required=True, help="Horizonte inclusivo en horas desde el inicio.")
+    parser.add_argument("--input-directory", type=Path, required=True, help="Carpeta con los pares GRIB1 pl y sl de ERA5.")
+    window = parser.add_argument_group(
+        "Ventana UTC opcional", "Use las tres opciones juntas o convierta la carpeta completa."
+    )
+    window.add_argument("--date", help="Fecha de inicio UTC en formato YYYYMMDD.")
+    window.add_argument("--init-hour", type=int, help="Hora de inicio UTC de ERA5.")
+    window.add_argument("--forecast-hours", type=int, help="Horizonte inclusivo en horas desde el inicio.")
     parser.add_argument(
         "--model-configuration",
         type=Path,
         default=MODEL_CONFIGURATION,
-        help="YAML de los pares diarios y parámetros ERA5.",
+        help="YAML del modelo ERA5.",
     )
     parser.add_argument(
         "--definitions-configuration",
@@ -55,108 +61,128 @@ def parse_arguments() -> argparse.Namespace:
         default=PROJECT_ROOT / "data" / "standardized",
         help="Directorio para el NetCDF final.",
     )
-    return parser.parse_args()
+    arguments = parser.parse_args()
+    window_options = (arguments.date, arguments.init_hour, arguments.forecast_hours)
+    if any(value is not None for value in window_options) and None in window_options:
+        parser.error("Use --date, --init-hour y --forecast-hours juntos para seleccionar una ventana ERA5.")
+    return arguments
 
 
-def expected_valid_times(date: str, init_hour: int, forecast_hours: int, time_step: int) -> list[datetime]:
-    """Construye los tiempos esperados en la cadencia nativa de ERA5."""
-    if type(time_step) is not int or time_step <= 0 or 24 % time_step:
-        raise ValueError(f"Cadencia diaria de ERA5 inválida: {time_step}.")
-    if not re.fullmatch(r"[0-9]{8}", date):
-        raise ValueError(f"--date debe usar el formato YYYYMMDD para ERA5: {date}.")
-    try:
-        start_time = datetime.strptime(date, "%Y%m%d").replace(hour=init_hour)
-    except ValueError as error:
-        raise ValueError(f"Inicio UTC de ERA5 inválido: {date} a las {init_hour}Z. {error}") from error
-    if init_hour % time_step or forecast_hours <= 0 or forecast_hours % time_step:
-        raise ValueError(
-            f"ERA5 {start_time:%Y-%m-%d %HZ}: el inicio y el horizonte deben ajustarse a la cadencia "
-            f"de {time_step} h y el horizonte debe ser positivo ({forecast_hours} h)."
+def resolve_block_pairs(source_directory: Path) -> dict[tuple[datetime, datetime], dict[str, Path]]:
+    """Identifica el rango inclusivo y el producto por el nombre de cada GRIB1."""
+    if not source_directory.is_dir():
+        raise RuntimeError(f"No existe la carpeta de entrada ERA5 {source_directory}.")
+
+    pairs: dict[tuple[datetime, datetime], dict[str, Path]] = {}
+    for grib_file in source_directory.iterdir():
+        match = BLOCK_FILENAME.fullmatch(grib_file.name)
+        if match is None or not grib_file.is_file():
+            continue
+        try:
+            block_start = datetime.strptime(match["start"], "%Y%m%d")
+            block_end = datetime.strptime(match["end"], "%Y%m%d")
+        except ValueError as error:
+            raise ValueError(f"ERA5: fechas inválidas en {grib_file}. {error}") from error
+        if block_end < block_start:
+            raise ValueError(f"ERA5: fecha final anterior al inicio en {grib_file}.")
+        pairs.setdefault((block_start, block_end), {})[match["product"]] = grib_file
+
+    if not pairs:
+        raise RuntimeError(
+            f"No se encontraron bloques ERA5 con formato ERA5-AAAAMMDD-AAAAMMDD-pl/sl.grib en {source_directory}."
         )
-    return [start_time + timedelta(hours=hour) for hour in range(0, forecast_hours + 1, time_step)]
-
-
-def resolve_daily_pairs(
-    source_directory: Path, file_templates: dict[str, str], valid_times: list[datetime]
-) -> dict[str, dict[str, Path]]:
-    """Localiza los pares de la ventana y los archivos previos que puedan aportar acumulados."""
-    initial_times = {}
-    for valid_time in valid_times:
-        initial_times.setdefault(valid_time.date(), valid_time)
-
-    run = f"ERA5 {valid_times[0]:%Y-%m-%d %HZ}"
-    previous_day = valid_times[0].date() - timedelta(days=1)
-    pairs = {}
-    for day in (previous_day, *initial_times):
-        date = f"{day:%Y%m%d}"
-        pair = {product: source_directory / template.format(date=date) for product, template in file_templates.items()}
-        missing = [path for path in pair.values() if not path.is_file()]
-        first_time = initial_times.get(day)
-        if missing and first_time is not None and first_time != valid_times[-1]:
-            raise RuntimeError(
-                f"{run}: par diario incompleto para {first_time:%Y-%m-%d %H:%M} UTC. "
-                f"Falta {', '.join(map(str, missing))}."
-            )
-        available = {product: path for product, path in pair.items() if path not in missing}
-        if available:
-            pairs[date] = available
     return pairs
+
+
+def select_block_times(
+    block_pairs: dict[tuple[datetime, datetime], dict[str, Path]],
+    start_time: datetime,
+    end_time: datetime,
+    time_step: timedelta,
+    source_directory: Path,
+) -> list[tuple[dict[str, Path], list[datetime]]]:
+    """Comprueba los pares y la continuidad de los bloques en la ventana seleccionada."""
+    blocks = []
+    next_time = start_time
+    for (block_start, last_day), pair in sorted(block_pairs.items()):
+        first_time = max(block_start, start_time)
+        last_time = min(last_day + timedelta(days=1) - time_step, end_time)
+        if first_time > last_time:
+            continue
+
+        block = f"ERA5 {block_start:%Y-%m-%d} a {last_day:%Y-%m-%d} en {source_directory}"
+        if first_time > next_time:
+            raise RuntimeError(f"{block}: falta un bloque para {next_time:%Y-%m-%d %H:%M} UTC.")
+        if first_time < next_time:
+            raise RuntimeError(f"{block}: bloques solapados a partir de {first_time:%Y-%m-%d %H:%M} UTC.")
+        for product in ("pl", "sl"):
+            if product not in pair:
+                filename = f"ERA5-{block_start:%Y%m%d}-{last_day:%Y%m%d}-{product}.grib"
+                raise RuntimeError(f"{block}: par incompleto. Falta {filename}.")
+
+        time_count = (last_time - first_time) // time_step + 1
+        valid_times = [first_time + index * time_step for index in range(time_count)]
+        blocks.append((pair, valid_times))
+        next_time = last_time + time_step
+
+    if next_time <= end_time:
+        raise RuntimeError(f"ERA5: falta un bloque para {next_time:%Y-%m-%d %H:%M} UTC en {source_directory}.")
+    return blocks
 
 
 def run_conversion(arguments: argparse.Namespace) -> Path:
     """Localiza los GRIB1, prepara los GRIB2 y encadena el escritor NetCDF."""
-    # Leer la configuración de ERA5 y construir la ventana solicitada.
+    # Leer la configuración del modelo y la cadencia de los bloques ERA5 descargados.
     try:
         configuration = yaml.safe_load(arguments.model_configuration.read_text(encoding="utf-8"))
-        source = configuration["source"]
-        source_directory = PROJECT_ROOT / source["directory_template"]
-        time_step = source["time_step_hours"]
-        file_templates = {product: source["file_templates"][product] for product in ("pl", "sl")}
-        param_ids = {"pl": set(), "sl": set()}
-        variables = configuration["selected_variables"]
-        for name, variable in variables.items():
-            param_id = variable["param_id"]
-            selected = param_ids[variable["source"]]
-            if type(param_id) is not int or param_id in selected:
-                raise ValueError(f"paramId inválido o repetido para {name}: {param_id}.")
-            selected.add(param_id)
-        if any("{date}" not in template for template in file_templates.values()):
-            raise ValueError("Las plantillas pl y sl deben incluir {date}.")
+        time_step_hours = configuration["download"]["time_step_hours"]
+        if type(time_step_hours) is not int or time_step_hours <= 0 or 24 % time_step_hours:
+            raise ValueError(f"Cadencia de ERA5 inválida: {time_step_hours}.")
         model = configuration["model"]["id"]
         center = configuration["model"]["center"]
         standardization = configuration["standardization"]
         longitude_range = standardization["longitude_range"]
-    except (OSError, yaml.YAMLError, KeyError, TypeError, AttributeError, ValueError) as error:
+    except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as error:
         raise RuntimeError(f"Configuración de ERA5 inválida en {arguments.model_configuration}: {error}") from error
 
-    valid_times = expected_valid_times(arguments.date, arguments.init_hour, arguments.forecast_hours, time_step)
-    start_time = valid_times[0]
+    # Revisar los pares que cubren la ventana solicitada o la carpeta completa.
+    source_directory = arguments.input_directory.resolve()
+    block_pairs = resolve_block_pairs(source_directory)
+    time_step = timedelta(hours=time_step_hours)
+    if arguments.date is None:
+        start_time = min(block_start for block_start, _ in block_pairs)
+        last_day = max(block_end for _, block_end in block_pairs)
+        end_time = last_day + timedelta(days=1) - time_step
+    else:
+        if not re.fullmatch(r"[0-9]{8}", arguments.date):
+            raise ValueError(f"--date debe usar el formato YYYYMMDD para ERA5: {arguments.date}.")
+        try:
+            start_time = datetime.strptime(arguments.date, "%Y%m%d").replace(hour=arguments.init_hour)
+        except ValueError as error:
+            raise ValueError(f"Inicio UTC de ERA5 inválido: {arguments.date} a las {arguments.init_hour}Z. {error}") from error
+        forecast_hours = arguments.forecast_hours
+        if arguments.init_hour % time_step_hours or forecast_hours <= 0 or forecast_hours % time_step_hours:
+            raise ValueError(f"ERA5: el inicio y el horizonte positivo deben ajustarse a la cadencia de {time_step_hours} h.")
+        end_time = start_time + timedelta(hours=forecast_hours)
+
     run = f"ERA5 {start_time:%Y-%m-%d %HZ}"
+    if end_time - start_time < 2 * time_step:
+        raise ValueError(f"{run}: se requieren al menos tres tiempos válidos para convertir a NetCDF.")
+    blocks = select_block_times(block_pairs, start_time, end_time, time_step, source_directory)
     if not arguments.definitions_configuration.is_file():
         raise ValueError(f"{run}: no existe la configuración GRIB2 en {arguments.definitions_configuration}.")
-    daily_pairs = resolve_daily_pairs(source_directory, file_templates, valid_times)
     output_directory = arguments.output_directory.resolve()
     raw_directory = (PROJECT_ROOT / "data" / "raw").resolve()
-    if output_directory.is_relative_to(raw_directory) or output_directory.is_relative_to(source_directory.resolve()):
+    if output_directory.is_relative_to(raw_directory) or output_directory.is_relative_to(source_directory):
         raise ValueError(f"{run}: el destino está dentro de los datos originales: {output_directory}.")
 
-    # Traducir los GRIB1 y seleccionar exclusivamente los tiempos pedidos.
+    # Traducir todos los campos de las horas seleccionadas y escribir el NetCDF.
+    logger.info("%s a %sZ. Pares GRIB1 por procesar (%d).", run, end_time.strftime("%Y-%m-%d %H"), len(blocks))
     output_directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".era5-", dir=output_directory) as temporary_directory:
         temporary_path = Path(temporary_directory)
-        grouped_files = prepare_grib2_files(daily_pairs, param_ids, temporary_path, valid_times)
-        grouped_by_name = {path.name: path for path in grouped_files}
-        grib_files = []
-        for valid_time in valid_times:
-            grib_file = grouped_by_name.get(f"ERA5_{valid_time:%Y%m%d_%H%M}.grib2")
-            if grib_file is not None:
-                grib_files.append(grib_file)
-            elif valid_time == valid_times[-1]:
-                logger.info("%s: extremo sin datos a %s UTC.", run, valid_time.strftime("%Y-%m-%d %H:%M"))
-            else:
-                raise RuntimeError(f"{run}: faltan los datos de {valid_time:%Y-%m-%d %H:%M} UTC.")
-
-        # El conversor heredado valida el mínimo de archivos y escribe el NetCDF completo.
+        grib_files = prepare_grib2_files(blocks, temporary_path)
+        logger.info("Escribiendo el NetCDF de %s con %d tiempos válidos.", run, len(grib_files))
         converter = ERA5toNetCDF(
             grib_files,
             start_time=start_time,
@@ -165,10 +191,11 @@ def run_conversion(arguments: argparse.Namespace) -> Path:
             configuration_yml=arguments.definitions_configuration,
             area=tuple(arguments.area) if arguments.area is not None else None,
             longitude_convention=longitude_range,
-            variables=list(variables),
             least_significant_digits=standardization.get("least_significant_digit"),
         )
         netcdf_ready = converter.run_conversion(temporary_path)
+
+        # Publicar el archivo cuando el escritor haya cerrado el NetCDF.
         netcdf_output = output_directory / netcdf_ready.name
         try:
             netcdf_output.hardlink_to(netcdf_ready)

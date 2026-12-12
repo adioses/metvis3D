@@ -2,13 +2,6 @@ model:
   id: era5
   center: ecmwf
 
-source:
-  directory_template: data/raw/ERA5
-  time_step_hours: 3
-  file_templates:
-    pl: "ERA5-{date}-{date}-pl.grib"
-    sl: "ERA5-{date}-{date}-sl.grib"
-
 download:
   product_type: reanalysis
   time_step_hours: 1
@@ -18,9 +11,6 @@ download:
     pl: reanalysis-era5-pressure-levels
     sl: reanalysis-era5-single-levels
   file_template: "ERA5-{start:%Y%m%d}-{end:%Y%m%d}-{product}.grib"
-
-grib2:
-  output_directory_template: "data/raw/ERA5/{date}"
 
 standardization:
   longitude_range: "-180_180"
