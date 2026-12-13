@@ -28,7 +28,7 @@ SOFTWARE = "met3d"
 RUNTIME_NAME = "{reference:%Y%m%d_%H}Z__{animation}__{scene}__{center}-{model}__{software}"
 
 
-def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
+def read_run(netcdf_file: Path, actors: list[dict], *, precipitation_field: str | None = None) -> dict:
     """Lee coordenadas, tiempos e insumos requeridos por los actores."""
     with Dataset(netcdf_file, "r") as dataset:
         if missing := {"forecast_date", "center", "model"} - set(dataset.ncattrs()):
@@ -54,24 +54,25 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
                     if field_name not in dataset.variables:
                         raise ValueError(f"{description}: falta {field_name} para colorear la topografía.")
                     field = dataset[field_name]
-                    units = getattr(field, "units", "")
                     if field.dimensions != ("time", "latitude", "longitude"):
                         raise ValueError(f"{description}: {field_name} requiere dimensiones de superficie para colorear la topografía.")
                     geometry = dataset[geometry_name]
                     geometry_units = getattr(geometry, "units", "")
                     if geometry.dimensions != field.dimensions or geometry_units not in ("Pa", "hPa"):
                         raise ValueError(f"{description}: {geometry_name} requiere la malla de superficie de {field_name} y unidades Pa o hPa.")
-                    if "units" in shading and shading["units"] != units:
-                        raise ValueError(f"{description}: {field_name} requiere unidades {shading['units']}; el NetCDF declara {units!r}.")
-                    statistical_process = shading.get("statistical_process")
-                    if "accumulation" in shading:
-                        if shading["accumulation"] != "since_forecast_initialization" or statistical_process not in (None, "acc"):
-                            raise ValueError(f"{description}: {field_name} requiere acumulación desde la inicialización con statistical_process=acc.")
-                        statistical_process = "acc"
-                    if statistical_process is not None and getattr(field, "statistical_process", None) != statistical_process:
-                        raise ValueError(f"{description}: {field_name} requiere statistical_process={statistical_process}.")
                     shading_fields[geometry_name] = {"units": geometry_units, "mask_below_surface": False}
-                    shading_fields[field_name] = {"units": units, "mask_below_surface": False}
+                    if field_name != precipitation_field:
+                        units = getattr(field, "units", "")
+                        if "units" in shading and shading["units"] != units:
+                            raise ValueError(f"{description}: {field_name} requiere unidades {shading['units']}; el NetCDF declara {units!r}.")
+                        statistical_process = shading.get("statistical_process")
+                        if "accumulation" in shading:
+                            if shading["accumulation"] != "since_forecast_initialization" or statistical_process not in (None, "acc"):
+                                raise ValueError(f"{description}: {field_name} requiere acumulación desde la inicialización con statistical_process=acc.")
+                            statistical_process = "acc"
+                        if statistical_process is not None and getattr(field, "statistical_process", None) != statistical_process:
+                            raise ValueError(f"{description}: {field_name} requiere statistical_process={statistical_process}.")
+                        shading_fields[field_name] = {"units": units, "mask_below_surface": False}
             elif actor["type"] in ("filled_contours", "surface_filled_contours"):
                 name, field = actor["name"], actor["field"]
                 layer_description = f"{description}, relleno {name}"
@@ -80,18 +81,20 @@ def read_run(netcdf_file: Path, actors: list[dict]) -> dict:
                 field_name = field["name"]
                 if field_name not in dataset.variables:
                     raise ValueError(f"{layer_description}: falta el campo {field_name}.")
-                variable, units = dataset[field_name], field["units"]
-                if variable.dimensions != ("time", "latitude", "longitude") or getattr(variable, "units", "") != units:
-                    raise ValueError(f"{layer_description}: {field_name} requiere dimensiones de superficie y unidades {units}.")
-                statistical_process = field.get("statistical_process")
-                if statistical_process is not None and getattr(variable, "statistical_process", None) != statistical_process:
-                    raise ValueError(f"{layer_description}: {field_name} requiere statistical_process={statistical_process}.")
+                variable = dataset[field_name]
+                if field_name != precipitation_field:
+                    units = field["units"]
+                    if variable.dimensions != ("time", "latitude", "longitude") or getattr(variable, "units", "") != units:
+                        raise ValueError(f"{layer_description}: {field_name} requiere dimensiones de superficie y unidades {units}.")
+                    statistical_process = field.get("statistical_process")
+                    if statistical_process is not None and getattr(variable, "statistical_process", None) != statistical_process:
+                        raise ValueError(f"{layer_description}: {field_name} requiere statistical_process={statistical_process}.")
+                    visualization_fields[field_name] = {"units": units, "mask_below_surface": False}
                 fill_name = field_name
                 if "interpolation_center" in actor:
                     fill_name = f"{field_name}_centered_{index}"
                     offset_fields[fill_name] = {"source": field_name, "offset": actor["interpolation_center"]}
                 filled_contour_fields[name] = {"native": field_name, "fill": fill_name}
-                visualization_fields[field_name] = {"units": units, "mask_below_surface": False}
                 if actor["type"] == "surface_filled_contours":
                     topography = actor["topography_field"]
                     if topography not in dataset.variables:
@@ -170,7 +173,8 @@ def prepare_run_data(netcdf_file: Path, runtime: Path, metadata: dict,
     # Se prepara toda la selección nativa para compartirla entre apertura, captura y video.
     prepare_visualization_data(netcdf_file, preparing, preparation["variables"],
                                metadata["valid_times"], preparation["surface_pressure"], reuse_temporal,
-                               offset_fields=preparation.get("offset_fields"))
+                               offset_fields=preparation.get("offset_fields"),
+                               precipitation=preparation.get("precipitation"))
     if not reuse_temporal:
         preparing.replace(visualization_file)
     return visualization_file
@@ -243,7 +247,10 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
         scene = yaml.safe_load(scene_file.read_text(encoding="utf-8"))
 
         stage = "lectura de la corrida NetCDF"
-        metadata = read_run(netcdf_file, animation["actors"])
+        preparation = animation.get("data_preparation")
+        precipitation = (preparation or {}).get("precipitation")
+        precipitation_field = precipitation["field"] if precipitation is not None else None
+        metadata = read_run(netcdf_file, animation["actors"], precipitation_field=precipitation_field)
         identifiers = (animation["name"], scene["name"], metadata["center"], metadata["model"])
         if any(not re.fullmatch(r"[a-zA-Z0-9_-]+", name) for name in identifiers):
             raise ValueError("La animación, escena, centro y modelo requieren identificadores de letras, números, guion o guion bajo.")
@@ -260,7 +267,6 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
         print(f"Met.3D: {runtime_name}", flush=True)
 
         stage = "preparación de datos de visualización"
-        preparation = animation.get("data_preparation")
         if preparation is None:
             if any(field["mask_below_surface"] for field in metadata["visualization_fields"].values()):
                 raise ValueError(f"{metadata['description']}: las partículas requieren data_preparation para aplicar la máscara.")
@@ -272,6 +278,19 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
                 "variables": {**metadata["shading_fields"], **preparation["variables"], **metadata["visualization_fields"]},
                 "offset_fields": metadata["offset_fields"],
             }
+            if precipitation is not None:
+                model_file = project_root / "config" / "models" / f"{metadata['model']}.yaml"
+                if not model_file.is_file():
+                    raise ValueError(f"{metadata['description']}: falta {model_file} para determinar el modo de precipitación.")
+                model_configuration = yaml.safe_load(model_file.read_text(encoding="utf-8"))
+                model = model_configuration["model"]
+                if (model["center"], model["id"]) != (metadata["center"], metadata["model"]):
+                    raise ValueError(f"{metadata['description']}: el centro y el modelo no coinciden con {model_file}.")
+                preparation["precipitation"] = {
+                    "field": precipitation_field,
+                    "mode": precipitation["mode"],
+                    "source_mode": model_configuration["standardization"].get("precipitation_mode"),
+                }
         if reuse_temporal and preparation is None:
             raise ValueError("No hay un NetCDF de visualización reutilizable: esta animación lee directamente el NetCDF estandarizado.")
 

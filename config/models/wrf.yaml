@@ -11,6 +11,7 @@ source:
       step_hours: 6
 
 standardization:
+  precipitation_mode: accumulated
   longitude_range: "-180_180"
   least_significant_digit:
     spfhprs: full

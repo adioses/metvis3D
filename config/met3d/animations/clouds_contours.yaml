@@ -1,13 +1,19 @@
-# Variante de nubosidad con precipitación acumulada por bandas sobre el relieve.
+# Variante de nubosidad con precipitación por bandas sobre el relieve.
 name: clouds_contours
 scene: config/met3d/scenes/south_america.yaml
 domain: scene
 
 data_preparation:
   surface_pressure: pressfc
+  precipitation:
+    field: apcpsfc
+    mode: accumulated  # accumulated o timestep
+    labels:
+      accumulated: 'Precipitación acumulada [mm]'
+      timestep: 'Precipitación  [mm]'
   variables:
     pressfc: {units: Pa, mask_below_surface: false}
-    apcpsfc: {units: kg/m^2, mask_below_surface: false}
+    apcpsfc: {units: mm, mask_below_surface: false}
     tcdcprs: {units: '%', mask_below_surface: true}
     ugrdprs: {units: m/s, mask_below_surface: true}
     vgrdprs: {units: m/s, mask_below_surface: true}
@@ -17,26 +23,20 @@ actors:
   - type: volume_frame
     tick_levels_hpa: [1000, 900, 800, 700, 600, 500, 400, 300, 250, 200]
   - type: surface_filled_contours
-    name: Precipitación acumulada
+    name: Precipitación
     topography_field: pressfc
     geographic_lines: [170, 184, 194, 255]
-    field: {name: apcpsfc, units: kg/m^2, statistical_process: acc}
+    field: {name: apcpsfc}
     colourmap_file: assets/colormaps/accumulated_precipitation.yaml
-    # 1 kg/m² de agua equivale a 1 mm. Se conservan los valores originales.
     value_scale: 1.0
     legend:
-      title: 'Lluvia acum. [mm]'
-      position: {x: 0.78, y: 0.68, width: 0.035, height: 0.048}
+      position: {x: 0.70, y: 0.68, width: 0.035, height: 0.048}
       row_spacing: 0.048
       label_spacing: 0.012
       font: DejaVu Sans
       font_size: 20
       high_values_at_top: true
       tick_values: [1, 5, 10, 25, 50, 75, 120, 150, 200, 300]
-    accumulation_note:
-      position: {x: 0.0, y: -0.92}
-      font: DejaVu Sans
-      font_size: 28
   - type: horizontal_section
     name: wind_925
     pressure_hpa: 925.0

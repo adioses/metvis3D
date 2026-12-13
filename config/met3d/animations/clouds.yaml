@@ -1,13 +1,19 @@
-# Nubosidad por nivel y precipitación acumulada de GFS.
+# Nubosidad por nivel y precipitación acumulada o por paso.
 name: clouds
 scene: config/met3d/scenes/south_america.yaml
 domain: scene
 
 data_preparation:
   surface_pressure: pressfc
+  precipitation:
+    field: apcpsfc
+    mode: accumulated  # accumulated o timestep
+    labels:
+      accumulated: 'Precipitación acumulada [mm]'
+      timestep: 'Precipitación  [mm]'
   variables:
     pressfc: {units: Pa, mask_below_surface: false}
-    apcpsfc: {units: kg/m^2, mask_below_surface: false}
+    apcpsfc: {units: mm, mask_below_surface: false}
     tcdcprs: {units: '%', mask_below_surface: true}
     ugrdprs: {units: m/s, mask_below_surface: true}
     vgrdprs: {units: m/s, mask_below_surface: true}
@@ -21,8 +27,6 @@ actors:
     geographic_lines: [170, 184, 194, 255]
     shading:
       field: apcpsfc
-      accumulation: since_forecast_initialization
-      # La equivalencia de lámina de agua sólo cambia la unidad de la leyenda.
       minimum: 10.0
       maximum: 200.0
       transparent_zero: false
@@ -30,16 +34,10 @@ actors:
       colourmap: rainbow
       reverse_colourmap: false
       colour_steps: 256
-      colourbar_name: 'Precipitación acumulada [mm]'
-      label: 'Lluvia acum. [mm]'
       label_size: 20
       tick_labels: 6
       tick_marks: 6
       legend_position: {x: 0.78, y: 0.68, width: 0.035, height: 0.5}
-      note:
-        position: {x: 0.0, y: -0.92}
-        font: DejaVu Sans
-        font_size: 28
   - type: horizontal_section
     name: wind_925
     pressure_hpa: 925.0

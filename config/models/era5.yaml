@@ -13,6 +13,7 @@ download:
   file_template: "ERA5-{start:%Y%m%d}-{end:%Y%m%d}-{product}.grib"
 
 standardization:
+  precipitation_mode: timestep
   longitude_range: "-180_180"
   least_significant_digit:
     spfhprs: full

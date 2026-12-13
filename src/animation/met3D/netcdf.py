@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 
 import numpy as np
-from netCDF4 import Dataset, default_fillvals, num2date
+from netCDF4 import Dataset, Variable, default_fillvals, num2date
 
 
 def read_native_times(time) -> list[datetime]:
@@ -52,6 +53,36 @@ def pressure_level_mask(
     )
 
 
+def precipitation_frames(
+    precipitation: Variable,
+    source_times: list[datetime],
+    time_indexes: list[int],
+    reference: datetime,
+    source_mode: str,
+    mode: str,
+) -> Iterator[np.ma.MaskedArray]:
+    """Selecciona la lluvia de cada fotograma en el modo solicitado."""
+    if source_mode == "timestep" and mode == "accumulated":
+        # El total incluye todos los registros desde el primero, incluso si la vista empieza después.
+        total = np.ma.masked_invalid(precipitation[0]).astype(np.float64)
+        next_index = 1
+        for index in time_indexes:
+            for source_index in range(next_index, index + 1):
+                total += np.ma.masked_invalid(precipitation[source_index])
+            next_index = index + 1
+            yield total
+        return
+
+    for index in time_indexes:
+        rainfall = np.ma.masked_invalid(precipitation[index])
+        if source_mode == "accumulated" and mode == "timestep" and index > 0:
+            previous = np.ma.masked_invalid(precipitation[index - 1])
+            # Si falta la lluvia a +0 h, el primer total ya cubre el primer paso.
+            if source_times[index - 1] != reference or previous.count() > 0:
+                rainfall = rainfall - previous
+        yield rainfall
+
+
 def prepare_visualization_data(
     netcdf_file: Path,
     netcdf_output: Path,
@@ -61,14 +92,23 @@ def prepare_visualization_data(
     reuse_netcdf: bool = False,
     *,
     offset_fields: dict[str, dict] | None = None,
+    precipitation: dict | None = None,
 ) -> Path:
-    """Copia campos y aplica máscaras, o valida el NetCDF existente para reutilizarlo."""
+    """Prepara campos, máscaras y precipitación, o valida el NetCDF reutilizable."""
 
     # Revisar campos, unidades y máscaras antes de crear el NetCDF temporal.
     with Dataset(netcdf_file, "r") as source:
         description = f"{source.center}-{source.model}, corrida {source.forecast_date}, {netcdf_file.name}"
         if not variables:
             raise RuntimeError(f"{description}: se requiere al menos una variable para preparar el NetCDF.")
+        precipitation_field = None
+        if precipitation is not None:
+            precipitation_field = precipitation.get("field")
+            if precipitation_field not in variables:
+                raise RuntimeError(f"{description}: el campo de precipitación {precipitation_field!r} debe declararse en variables.")
+            modes = ("accumulated", "timestep")
+            if precipitation.get("source_mode") not in modes or precipitation.get("mode") not in modes:
+                raise RuntimeError(f"{description}, {precipitation_field}: el modelo y la receta requieren accumulated o timestep.")
         surface_dimensions = ("time", "latitude", "longitude")
         pressure_dimensions = ("time", "lev", "latitude", "longitude")
         masked_variables = []
@@ -87,7 +127,13 @@ def prepare_visualization_data(
             field = source[name]
             if field.dimensions not in (surface_dimensions, pressure_dimensions):
                 raise RuntimeError(f"{description}: {name} requiere dimensiones canónicas de superficie o presión.")
-            if getattr(field, "units", "") != definition["units"]:
+            units = getattr(field, "units", "")
+            if name == precipitation_field:
+                if field.dimensions != surface_dimensions or units not in ("mm", "kg/m^2", "kg/m²"):
+                    raise RuntimeError(f"{description}: {name} requiere dimensiones de superficie y unidades mm o kg/m²; el archivo declara {units!r}.")
+                if definition["units"] != "mm" or getattr(field, "statistical_process", None) != "acc":
+                    raise RuntimeError(f"{description}: {name} requiere un campo de origen con statistical_process=acc y unidades mm para la salida.")
+            elif units != definition["units"]:
                 raise RuntimeError(f"{description}: {name} requiere unidades {definition['units']}.")
             has_pressure_fields |= field.dimensions == pressure_dimensions
             if definition["mask_below_surface"]:
@@ -154,6 +200,7 @@ def prepare_visualization_data(
                 for name, definition in variables.items()
             },
             **({"offset_fields": offset_fields} if offset_fields else {}),
+            **({"precipitation": precipitation} if precipitation is not None else {}),
         }, sort_keys=True)
         if reuse_netcdf:
             instruction = "Ejecute sin --reuse-temporal para generar los datos actuales."
@@ -172,7 +219,7 @@ def prepare_visualization_data(
                     ):
                         raise RuntimeError(f"{reuse_description}: el archivo de origen o la corrida cambió. {instruction}")
                     if getattr(prepared, "visualization_preparation", None) != preparation:
-                        raise RuntimeError(f"{reuse_description}: la selección de variables, unidades o máscaras cambió. {instruction}")
+                        raise RuntimeError(f"{reuse_description}: la selección de variables o la preparación de datos cambió. {instruction}")
                     if set(prepared.variables) != set(coordinate_names) | set(prepared_fields):
                         raise RuntimeError(f"{reuse_description}: las variables o coordenadas no corresponden a la preparación solicitada. {instruction}")
                     for name in coordinate_names:
@@ -232,15 +279,29 @@ def prepare_visualization_data(
                     result.long_name = f"{source_name} desplazado {offset_fields[name]['offset']:g} {field.units} para el relleno gráfico"
                 else:
                     result.setncatts({key: field.getncattr(key) for key in field.ncattrs() if key != "_FillValue"})
+                if name == precipitation_field:
+                    result.units = "mm"
+                    result.precipitation_mode = precipitation["mode"]
+                    result.long_name = ("Accumulated precipitation" if precipitation["mode"] == "accumulated"
+                                        else "Precipitation per timestep")
                 # Met.3D reconoce missing_value; usar el mismo valor que representa las celdas enmascaradas.
                 result.missing_value = np.float32(result._FillValue)
 
+            if precipitation_field is not None:
+                reference = datetime.fromisoformat(source.forecast_date)
+                if reference.tzinfo is not None:
+                    reference = reference.astimezone(timezone.utc).replace(tzinfo=None)
+                rainfall_frames = precipitation_frames(source[precipitation_field], source_times, time_indexes, reference,
+                                                      precipitation["source_mode"], precipitation["mode"])
             # Calcular una sola máscara por plazo y compartirla entre los campos solicitados.
             for time_index, (source_index, valid_time) in enumerate(zip(time_indexes, valid_times)):
                 if masked_variables:
                     below_surface = pressure_level_mask(source["lev"][:], source[surface_pressure_variable][source_index])
                 for name, definition in variables.items():
-                    field = np.ma.masked_invalid(source[name][source_index])
+                    if name == precipitation_field:
+                        field = next(rainfall_frames)
+                    else:
+                        field = np.ma.masked_invalid(source[name][source_index])
                     if definition["mask_below_surface"]:
                         field = np.ma.masked_where(below_surface, field)
                     if name in vertical_masks:

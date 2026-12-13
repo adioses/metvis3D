@@ -371,6 +371,9 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
     actor_files = []
     derived_inputs = {}
     surface_layers = []
+    precipitation = (animation.get("data_preparation") or {}).get("precipitation")
+    precipitation_field = precipitation["field"] if precipitation is not None else None
+    precipitation_label = precipitation["labels"][precipitation["mode"]] if precipitation is not None else None
 
     def pressure_variable(field: dict) -> dict:
         """Vincula un campo isobárico y las entradas de su diagnóstico nativo."""
@@ -412,6 +415,8 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
                     colourbars.append(colourbar)
                 actor["volume_variables"].append(variable)
         elif actor_type in ("filled_contours", "surface_filled_contours"):
+            if actor["field"]["name"] == precipitation_field:
+                actor["legend"] = {**actor["legend"], "title": precipitation_label}
             prepare_filled_contours(actor, metadata["filled_contour_fields"][actor["name"]], scene)
             if actor_type == "surface_filled_contours":
                 # La transferencia de la primera banda identifica la paleta en el shader.
@@ -464,6 +469,8 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
         elif actor_type == "surface_topography":
             actor["variable"] = qt_actor_variable(actor["field"], "surface")
             if shading := actor.get("shading"):
+                if shading["field"] == precipitation_field:
+                    shading = {**shading, "colourbar_name": precipitation_label, "label": precipitation_label}
                 description = f"{metadata['description']}, {shading['field']} sobre {actor['field']}"
                 actor["shading"] = prepare_surface_shading(shading, description)
                 native_actors.append(("colourbar", f"{index:02d}_surface_colourbar", actor["shading"]))
