@@ -27,7 +27,16 @@ web. Un flujo externo se encarga de incorporar, reemplazar y retirar archivos.
 
 ## Consulta, reproducción y descarga
 
-- La galería principal ofrece filtros por fecha, ciclo, animación, escena y
+- En la galería, el Editorial y el Panorámico, el selector principal muestra
+  fechas de referencia en **Fechas recientes** y nombres de eventos en
+  **Eventos históricos**. En `website/config/historical_events.yaml` cada evento
+  corresponde a una sola fecha de referencia UTC y cada fecha admite como
+  máximo un evento. Por ejemplo,
+  `"2023-03-04": Ciclón Yaku`. Al elegir un evento se filtran los videos por su
+  fecha y se conservan sus variantes de ciclo, animación, escena, fuente y
+  herramienta. Las fechas históricas sin nombre configurado se muestran en
+  **Sin evento asignado**.
+- La galería ofrece filtros adicionales por ciclo, animación, escena y
   herramienta. El Editorial presenta una lista de animaciones y sus versiones
   como miniaturas. El Panorámico ofrece selección de modelo y versión. La
   página de revisión enlaza a las tres vistas.

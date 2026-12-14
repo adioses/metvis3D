@@ -1,3 +1,4 @@
+import {dateFilterValue, filterByDate} from "./date-filter.js";
 import {openPlayer} from "./player.js";
 import {formatDate} from "./video-details.js";
 
@@ -25,10 +26,9 @@ function fieldOptions(entries, field) {
 }
 
 function updateGallery() {
-  let entries = videos.filter(entry => entry.collection === selection.collection);
-  const dates = [...new Set(entries.map(entry => entry.date))].sort().reverse();
-  setOptions("date", dates.map(value => ({value, title: formatDate(value)})), "Todas las fechas");
-  if (selection.date) entries = entries.filter(entry => entry.date === selection.date);
+  const collectionVideos = videos.filter(entry => entry.collection === selection.collection);
+  const dateFilter = filterByDate(collectionVideos, selection, setOptions);
+  let entries = dateFilter.entries;
   const cycles = [...new Set(entries.map(entry => entry.cycle))].sort();
   setOptions("cycle", cycles.map(value => ({value, title: `${value}:00 UTC`})), "Todas las horas");
   document.querySelector("#cycle-group").hidden = cycles.length < 2;
@@ -75,7 +75,7 @@ function updateGallery() {
   }
   const sourceCount = new Set(entries.map(entry => entry.source)).size;
   document.querySelector("#results-title").textContent = `${entries.length} ${entries.length === 1 ? "animación disponible" : "animaciones disponibles"}`;
-  document.querySelector("#results-description").textContent = entries.length ? `${sourceCount} ${sourceCount === 1 ? "fuente" : "fuentes"} · ${selection.date ? formatDate(selection.date) : "Todas las fechas"}` : "";
+  document.querySelector("#results-description").textContent = entries.length ? `${sourceCount} ${sourceCount === 1 ? "fuente" : "fuentes"} · ${dateFilter.label}` : "";
   document.querySelector("#empty-state").hidden = entries.length > 0;
   for (const button of collectionNav.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.collection === selection.collection));
 }
@@ -118,7 +118,7 @@ async function loadCatalog() {
       button.append(count);
       button.addEventListener("click", () => {
         selection.collection = collection;
-        selection.date = videos.find(entry => entry.collection === collection).date;
+        selection.date = dateFilterValue(videos.find(entry => entry.collection === collection));
         selection.cycle = selection.animation = selection.scene = selection.software = "";
         updateGallery();
       });
@@ -127,7 +127,7 @@ async function loadCatalog() {
     collectionNav.hidden = !available.length;
     document.querySelector("#filters-panel").hidden = !available.length;
     selection.collection = available[0] || "";
-    selection.date = videos.find(entry => entry.collection === selection.collection)?.date || "";
+    selection.date = dateFilterValue(videos.find(entry => entry.collection === selection.collection));
     updateGallery();
   } catch (error) {
     document.querySelector("#results-title").textContent = "No se pudo cargar la biblioteca";

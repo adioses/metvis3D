@@ -39,6 +39,7 @@ def read_website_config(config_path=None):
     settings = read_yaml(config_path)
     settings["video_root"] = website_path(settings["video_root"])
     settings["catalog"] = website_path(settings["catalog"])
+    settings["historical_events"] = website_path(settings.get("historical_events", "config/historical_events.yaml"))
     return settings
 
 
@@ -81,6 +82,9 @@ def collection_file(directory, filename):
 def read_catalog(settings):
     """Listar los MP4 que corresponden a las animaciones del catálogo."""
     animations = read_yaml(settings["catalog"])["animations"]
+    historical_events = {
+        str(date): name for date, name in (read_yaml(settings["historical_events"]) or {}).items()
+    }
     labels = settings.get("video_labels", {})
     video_root = settings["video_root"]
     if not video_root.is_dir():
@@ -99,6 +103,8 @@ def read_catalog(settings):
                 "id": f"{collection}/{path.name}", "filename": path.name, "collection": collection,
                 **fields, "has_thumbnail": collection_file(directory, path.with_suffix(".jpg").name) is not None,
             }
+            if collection == "historical":
+                entry["event_name"] = historical_events.get(fields["date"])
             animation = fields["animation"]
             entry["animation_info"] = {"title": animation, **animations[animation]}
             for field in ("scene", "source", "software"):

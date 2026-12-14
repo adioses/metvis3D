@@ -1,3 +1,4 @@
+import {dateFilterValue, filterByDate} from "./date-filter.js";
 import {showVideo, clearVideo} from "./inline-player.js";
 import {formatDate, videoUnavailable} from "./video-details.js";
 
@@ -224,10 +225,9 @@ function updateAnimations() {
 
 function updateLibrary() {
   // Colección y filtros meteorológicos delimitan primero los productos disponibles.
-  let entries = videos.filter(entry => entry.collection === selection.collection);
-  const dates = [...new Set(entries.map(entry => entry.date))].sort().reverse();
-  setOptions("date", dates.map(value => ({value, title: formatDate(value)})), "Todas las fechas");
-  if (selection.date) entries = entries.filter(entry => entry.date === selection.date);
+  const collectionVideos = videos.filter(entry => entry.collection === selection.collection);
+  const dateFilter = filterByDate(collectionVideos, selection, setOptions);
+  let entries = dateFilter.entries;
   const cycles = [...new Set(entries.map(entry => entry.cycle))].sort();
   setOptions("cycle", cycles.map(value => ({value, title: `${value}:00 UTC`})), "Todos los ciclos");
   if (selection.cycle) entries = entries.filter(entry => entry.cycle === selection.cycle);
@@ -238,7 +238,7 @@ function updateLibrary() {
   filteredVideos = entries;
 
   const animations = fieldOptions(entries, "animation");
-  document.querySelector("#results-description").textContent = `${animations.length} ${animations.length === 1 ? "tipo de animación" : "tipos de animación"} · ${entries.length} ${entries.length === 1 ? "video disponible" : "videos disponibles"}${selection.date ? ` · ${formatDate(selection.date)}` : ""}`;
+  document.querySelector("#results-description").textContent = `${animations.length} ${animations.length === 1 ? "tipo de animación" : "tipos de animación"} · ${entries.length} ${entries.length === 1 ? "video disponible" : "videos disponibles"}${selection.date ? ` · ${dateFilter.label}` : ""}`;
   document.querySelector("#empty-state").hidden = entries.length > 0;
   document.querySelector("#viewer-workspace").hidden = entries.length === 0;
   document.querySelector("#video-information").hidden = entries.length === 0;
@@ -315,19 +315,20 @@ async function loadLibrary() {
       button.addEventListener("click", () => {
         if (selection.collection === collection) return;
         selection.collection = collection;
-        selection.date = videos.find(entry => entry.collection === collection)?.date || "";
+        selection.date = dateFilterValue(videos.find(entry => entry.collection === collection));
         selection.cycle = selection.scene = selection.software = selection.animation = selection.source = selection.video = "";
         updateLibrary();
       });
       collectionNav.append(button);
     }
     selection.collection = videos[0]?.collection || Object.keys(data.collections)[0];
-    selection.date = videos.find(entry => entry.collection === selection.collection)?.date || "";
+    selection.date = dateFilterValue(videos.find(entry => entry.collection === selection.collection));
     const requestedVideo = new URL(window.location.href).searchParams.get("video");
     if (requestedVideo) {
       const entry = videos.find(entry => entry.id === requestedVideo);
       if (entry) {
-        for (const field of ["collection", "date", "cycle", "scene", "software", "animation", "source"]) selection[field] = entry[field];
+        for (const field of ["collection", "cycle", "scene", "software", "animation", "source"]) selection[field] = entry[field];
+        selection.date = dateFilterValue(entry);
         selection.video = entry.id;
       } else {
         const notice = document.querySelector("#unavailable-video");

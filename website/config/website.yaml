@@ -1,6 +1,7 @@
 title: Visualizaciones 3D
 video_root: video
 catalog: config/catalog.yaml
+historical_events: config/historical_events.yaml
 collections:
   recent: Fechas recientes
   historical: Eventos históricos
