@@ -27,16 +27,16 @@ actors:
     topography_field: pressfc
     geographic_lines: [170, 184, 194, 255]
     field: {name: apcpsfc}
-    colourmap_file: assets/colormaps/accumulated_precipitation.yaml
+    colourmap_file: assets/colormaps/precipitation_senamhi.yaml
     value_scale: 1.0
     legend:
-      position: {x: 0.70, y: 0.68, width: 0.035, height: 0.048}
-      row_spacing: 0.048
+      position: {x: 0.70, y: 0.68, width: 0.035, height: 0.032}
+      row_spacing: 0.032
       label_spacing: 0.012
       font: DejaVu Sans
-      font_size: 20
+      font_size: 16
       high_values_at_top: true
-      tick_values: [1, 5, 10, 25, 50, 75, 120, 150, 200, 300]
+      tick_values: [2, 4, 6, 8, 10, 18, 26, 34, 42, 50, 60, 70, 80, 90, 100, 110, 120]
   - type: horizontal_section
     name: wind_925
     pressure_hpa: 925.0

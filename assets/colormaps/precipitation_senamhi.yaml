@@ -1,0 +1,40 @@
+# Precipitación acumulada en 24 h, en mm de lámina de agua.
+# Límites y colores sRGB de la escala prec_cbar_t.png.
+name: precipitation_senamhi
+units: mm
+intervals: left_closed_right_open
+bands:
+  - {lower: null, upper: 2, hex: '#FFFFFF', opacity: 0}
+  - {lower: 2, upper: 3, hex: '#8FE48F', opacity: 0.6}
+  - {lower: 3, upper: 4, hex: '#57D657', opacity: 0.6}
+  - {lower: 4, upper: 5, hex: '#31C731', opacity: 0.6}
+  - {lower: 5, upper: 6, hex: '#2CB52C', opacity: 0.6}
+  - {lower: 6, upper: 7, hex: '#28A328', opacity: 0.6}
+  - {lower: 7, upper: 8, hex: '#239123', opacity: 0.6}
+  - {lower: 8, upper: 9, hex: '#1C841C', opacity: 0.6}
+  - {lower: 9, upper: 10, hex: '#137913', opacity: 0.6}
+  - {lower: 10, upper: 14, hex: '#B6EDFF', opacity: 0.6}
+  - {lower: 14, upper: 18, hex: '#92E4FF', opacity: 0.6}
+  - {lower: 18, upper: 22, hex: '#6DDAFF', opacity: 0.6}
+  - {lower: 22, upper: 26, hex: '#49D1FF', opacity: 0.6}
+  - {lower: 26, upper: 30, hex: '#24C8FF', opacity: 0.6}
+  - {lower: 30, upper: 34, hex: '#00BFFF', opacity: 0.6}
+  - {lower: 34, upper: 38, hex: '#00A4FF', opacity: 0.6}
+  - {lower: 38, upper: 42, hex: '#0088FF', opacity: 0.6}
+  - {lower: 42, upper: 46, hex: '#006DFF', opacity: 0.6}
+  - {lower: 46, upper: 50, hex: '#0052FF', opacity: 0.6}
+  - {lower: 50, upper: 55, hex: '#FFEA7B', opacity: 0.6}
+  - {lower: 55, upper: 60, hex: '#FFDD5E', opacity: 0.6}
+  - {lower: 60, upper: 65, hex: '#FFC947', opacity: 0.6}
+  - {lower: 65, upper: 70, hex: '#FFB42F', opacity: 0.6}
+  - {lower: 70, upper: 75, hex: '#FFA018', opacity: 0.6}
+  - {lower: 75, upper: 80, hex: '#FF8C00', opacity: 0.6}
+  - {lower: 80, upper: 85, hex: '#FF6D00', opacity: 0.6}
+  - {lower: 85, upper: 90, hex: '#FF4E00', opacity: 0.6}
+  - {lower: 90, upper: 95, hex: '#FF2F00', opacity: 0.6}
+  - {lower: 95, upper: 100, hex: '#FF1000', opacity: 0.6}
+  - {lower: 100, upper: 105, hex: '#F20000', opacity: 0.6}
+  - {lower: 105, upper: 110, hex: '#D80000', opacity: 0.6}
+  - {lower: 110, upper: 115, hex: '#BF0000', opacity: 0.6}
+  - {lower: 115, upper: 120, hex: '#A50000', opacity: 0.6}
+  - {lower: 120, upper: null, hex: '#800080', opacity: 0.6}
