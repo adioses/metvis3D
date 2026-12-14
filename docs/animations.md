@@ -85,6 +85,26 @@ puede acceder a él y muestra el error en la terminal. El diagnóstico incluye
 la etapa, la configuración, el NetCDF y la salida del comando externo cuando
 corresponde.
 
+### Tiempo de captura y memoria
+
+Valores de referencia para Met.3D a **1920 × 1080**.
+
+| Animación | Tiempo medio de captura (s/fotograma) | Crecimiento de RAM (MiB/fotograma) | Máximo estimado de fotogramas en un equipo con 64 GB de RAM |
+| --- | ---: | ---: | ---: |
+| Jet | 1,06 | 60,9 | 846 |
+| Jet DVR | 1,11 | 52,9 | 1006 |
+| Anticiclones | 1,43 | 55,9 | 944 |
+| Friaje | 1,22 | 86,2 | 599 |
+| DANA | 2,47 | 150,2 | 337 |
+| DANA DVR | 3,81 | 159,4 | 320 |
+| Clouds | 6,98 | 83,3 | 625 |
+| Clouds con contornos | 7,01 | 82,4 | 634 |
+
+El máximo se estima para una animación a la vez, con **54 GiB disponibles**
+para el render. Se calcula a partir de la RAM de partida y el crecimiento
+por fotograma, suponiendo que ese crecimiento se mantiene. La capacidad
+real puede variar según los datos y la configuración.
+
 ### Productos y entrega a la web
 
 Las recetas escriben en `outputs-directory` configurado en los yaml. El patrón de
