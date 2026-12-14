@@ -60,5 +60,5 @@ web. Un flujo externo se encarga de incorporar, reemplazar y retirar archivos.
 El sitio se ejecuta con Flask y Gunicorn en el ambiente `metvis3d-web`, que
 incluye FFprobe. El arranque de desarrollo es manual; el código conserva el
 perfil Docker y la unidad systemd con su informe de preparación. La
-generación de videos y miniaturas y la gestión de los
-archivos de las colecciones corresponden al flujo externo.
+generación de videos y miniaturas y la gestión de los archivos de las
+colecciones corresponden al flujo externo. [Guía del sitio](../docs/website.md).
