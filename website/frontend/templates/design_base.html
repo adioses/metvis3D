@@ -27,7 +27,6 @@
       <a data-design-link href="{{ url_for('website.panoramic_design') }}" {% if design == 'panoramic' %}aria-current="page"{% endif %}>Panorámico</a>
     </nav>
   </div>{% endif %}
-  {% if settings.demonstration %}<div class="demo-banner" role="status">Demostración · Copias de comprobación, sin validación meteorológica</div>{% endif %}
   <header class="site-header shell">
     <a class="project-brand" href="{{ url_for('website.index') }}" aria-label="Visualizaciones 3D, inicio actual">
       <span class="brand-logo"><img src="{{ url_for('static', filename='brand/logo-senamhi.svg') }}" alt="SENAMHI" width="110" height="54"></span>

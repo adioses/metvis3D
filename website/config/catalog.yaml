@@ -23,38 +23,3 @@ animations:
     title: Nubosidad
     description: Visualización tridimensional de la cobertura nubosa del modelo sobre Sudamérica.
     order: 6
-scenes:
-  south_america:
-    title: Sudamérica
-    order: 1
-sources:
-  ecmwf-ifs:
-    title: IFS
-    description: ECMWF · Integrated Forecasting System
-    kind: forecast
-    order: 1
-  ncep-gfs:
-    title: GFS
-    description: NCEP · Global Forecast System
-    kind: forecast
-    order: 2
-  ncep-eta:
-    title: ETA
-    kind: forecast
-    order: 3
-  ncep-wrf:
-    title: WRF
-    kind: forecast
-    order: 4
-  ecmwf-era5:
-    title: ERA5
-    description: Reanálisis de ECMWF
-    kind: reanalysis
-    order: 5
-software:
-  met3d:
-    title: Met.3D
-    order: 1
-  paraview:
-    title: ParaView
-    order: 2

@@ -10,7 +10,7 @@ from pathlib import Path
 from string import Template
 from zoneinfo import ZoneInfo
 
-from catalog import CatalogError, WEBSITE_ROOT, read_website_config, website_path
+from catalog import WEBSITE_ROOT, read_website_config, website_path
 
 
 def run_service_preparation(config_path="config/website.yaml"):
@@ -20,7 +20,7 @@ def run_service_preparation(config_path="config/website.yaml"):
     settings = read_website_config(config_path)
     python_executable = Path(sys.executable).absolute()
     if os.getuid() == 0:
-        raise CatalogError("Prepara el servicio como el usuario del proyecto, sin ejecutar Python con sudo.")
+        raise ValueError("Prepara el servicio como el usuario del proyecto, sin ejecutar Python con sudo.")
     account = pwd.getpwuid(os.getuid())
     template_path = WEBSITE_ROOT / "deploy/metvis3d-web.service.in"
     unit_path = WEBSITE_ROOT / ".local/metvis3d-web.service"

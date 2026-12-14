@@ -29,6 +29,7 @@
   <section id="results-section" aria-label="Animaciones disponibles" aria-busy="true">
     {% if design == 'editorial' %}<p id="results-description" class="visually-hidden" role="status">Cargando biblioteca…</p>{% else %}<div class="results-heading"><p id="results-description" role="status">Cargando biblioteca…</p><p>Referencias en <strong>UTC</strong></p></div>{% endif %}
     <p id="catalog-error" class="error-message" role="alert" hidden></p>
+    <p id="unavailable-video" class="error-message" role="status" hidden></p>
     <div id="empty-state" class="empty-state" hidden><svg class="icon"><use href="#icon-film"/></svg><h2>Sin animaciones disponibles</h2><p>Esta colección no tiene videos publicados para la selección actual.</p></div>
     <div id="viewer-workspace" class="viewer-workspace" hidden>
       <section class="viewer-main" aria-label="Video seleccionado">
@@ -58,7 +59,7 @@
       <div id="video-previews" class="video-previews" role="group" aria-labelledby="previews-heading"></div>
     </section>
     {% endif %}
-    <details id="video-information" class="video-information" hidden><summary>Información de la animación</summary><div class="information-content">{% if design != 'editorial' %}<p id="animation-description" hidden></p>{% endif %}<dl id="video-details"></dl><div id="extra-metadata"></div></div></details>
+    <details id="video-information" class="video-information" hidden><summary>Información de la animación</summary><div class="information-content">{% if design != 'editorial' %}<p id="animation-description" hidden></p>{% endif %}<dl id="video-details"></dl></div></details>
   </section>
   <noscript><p class="error-message">Activa JavaScript para consultar el catálogo y reproducir los videos.</p></noscript>
 {% endblock %}

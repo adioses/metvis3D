@@ -1,4 +1,5 @@
-import {formatDate, showVideo, clearVideo} from "./inline-player.js";
+import {showVideo, clearVideo} from "./inline-player.js";
+import {formatDate, videoUnavailable} from "./video-details.js";
 
 const settings = JSON.parse(document.querySelector("#website-settings").textContent);
 const isEditorial = document.body.classList.contains("design-editorial");
@@ -273,7 +274,7 @@ if (!isEditorial) {
 
 if (isEditorial) {
   const sizeChanges = new ResizeObserver(() => requestAnimationFrame(fitEditorialVideo));
-  for (const element of document.querySelectorAll(".site-header, .viewer-intro, .editorial-video-heading, .playback-tools, .previews-heading, .demo-banner")) sizeChanges.observe(element);
+  for (const element of document.querySelectorAll(".site-header, .viewer-intro, .editorial-video-heading, .playback-tools, .previews-heading, #unavailable-video")) sizeChanges.observe(element);
   const previewSize = new ResizeObserver(() => requestAnimationFrame(updatePreviewNavigation));
   previewSize.observe(previewNav);
   previewNav.addEventListener("scroll", () => requestAnimationFrame(updatePreviewNavigation));
@@ -325,9 +326,14 @@ async function loadLibrary() {
     const requestedVideo = new URL(window.location.href).searchParams.get("video");
     if (requestedVideo) {
       const entry = videos.find(entry => entry.id === requestedVideo);
-      if (!entry) throw new Error("El video solicitado en el enlace ya no está disponible. Abre una alternativa desde Revisión de diseño para consultar el catálogo.");
-      for (const field of ["collection", "date", "cycle", "scene", "software", "animation", "source"]) selection[field] = entry[field];
-      selection.video = entry.id;
+      if (entry) {
+        for (const field of ["collection", "date", "cycle", "scene", "software", "animation", "source"]) selection[field] = entry[field];
+        selection.video = entry.id;
+      } else {
+        const notice = document.querySelector("#unavailable-video");
+        notice.textContent = videoUnavailable;
+        notice.hidden = false;
+      }
     }
     document.querySelector("#filters-panel").hidden = false;
     updateLibrary();

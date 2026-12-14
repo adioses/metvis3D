@@ -1,32 +1,12 @@
+import {clearVideoDetails, downloadVideo, showVideoDetails} from "./video-details.js";
+
 const dialog = document.querySelector("#player-dialog");
 const video = document.querySelector("#main-video");
 const playbackError = document.querySelector("#playback-error");
 const download = document.querySelector("#download-video");
-const details = document.querySelector("#video-details");
-const extra = document.querySelector("#extra-metadata");
 const loop = document.querySelector("#loop-control");
 const speed = document.querySelector("#speed-control");
 const settings = JSON.parse(document.querySelector("#website-settings").textContent).playback;
-
-export function formatDate(date) {
-  return new Intl.DateTimeFormat("es-PE", {day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"}).format(new Date(`${date}T00:00:00Z`));
-}
-
-function addDetail(label, value) {
-  const term = document.createElement("dt");
-  const description = document.createElement("dd");
-  term.textContent = label;
-  description.textContent = value;
-  details.append(term, description);
-}
-
-function addExtra(label, value) {
-  const title = document.createElement("h4");
-  const paragraph = document.createElement("p");
-  title.textContent = label;
-  paragraph.textContent = value;
-  extra.append(title, paragraph);
-}
 
 function showPlaybackError(message) {
   playbackError.textContent = message;
@@ -43,18 +23,7 @@ export function openPlayer(entry) {
   const description = document.querySelector("#animation-description");
   description.textContent = entry.animation_info.description || "";
   description.hidden = !description.textContent;
-  details.replaceChildren();
-  addDetail(entry.reference_label, `${formatDate(entry.date)} · ${entry.cycle}:00 UTC`);
-  addDetail("Escena", entry.scene_info.title);
-  addDetail("Fuente", entry.source_info.description || entry.source_info.title);
-  addDetail("Herramienta", entry.software_info.title);
-  const metadata = entry.metadata;
-  if (metadata.playback?.duration_seconds) addDetail("Duración del video", `${metadata.playback.duration_seconds.toLocaleString("es-PE", {maximumFractionDigits: 2})} s`);
-  if (metadata.playback?.width && metadata.playback?.height) addDetail("Resolución", `${metadata.playback.width} × ${metadata.playback.height}`);
-  extra.replaceChildren();
-  if (metadata.variables?.length) addExtra("Variables", metadata.variables.map(item => `${item.title || item.name}${item.units ? ` (${item.units})` : ""}`).join(" · "));
-  if (metadata.period) addExtra("Periodo representado", `${metadata.period.start} — ${metadata.period.end}`);
-  if (metadata.notes) addExtra("Notas", metadata.notes);
+  showVideoDetails(entry, "Fuente");
   download.href = entry.download_url;
   download.download = entry.filename;
   video.poster = entry.thumbnail_url || "";
@@ -79,6 +48,7 @@ video.addEventListener("error", () => showPlaybackError("No se pudo reproducir e
 document.querySelector("#close-player").addEventListener("click", () => dialog.close());
 dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
 dialog.addEventListener("close", () => {
+  clearVideoDetails();
   video.pause();
   video.removeAttribute("src");
   video.removeAttribute("poster");
@@ -94,16 +64,8 @@ document.querySelector("#fullscreen-control").addEventListener("click", async ()
   catch (error) { showPlaybackError(`No se pudo abrir la pantalla completa: ${error.message}`); }
 });
 download.addEventListener("click", async event => {
-  // Comprobar disponibilidad antes de iniciar la descarga, sin leer el MP4 completo.
   event.preventDefault();
   try {
-    const response = await fetch(download.href, {method: "HEAD"});
-    if (!response.ok) throw new Error(response.status === 404 ? "El archivo ya no está disponible. Actualiza el catálogo." : `La descarga devolvió HTTP ${response.status}.`);
-    const link = document.createElement("a");
-    link.href = download.href;
-    link.download = download.download;
-    document.body.append(link);
-    link.click();
-    link.remove();
+    await downloadVideo(download.href, download.download);
   } catch (error) { showPlaybackError(error.message); }
 });

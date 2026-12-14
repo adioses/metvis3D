@@ -1,12 +1,17 @@
-"""Aplicación local de consulta, reproducción y descarga de videos publicados."""
+"""Aplicación local de consulta, reproducción y descarga de videos."""
 
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 from flask import Blueprint, Flask, abort, jsonify, render_template, request, send_file, url_for
 from werkzeug.exceptions import HTTPException
 
-from catalog import (CatalogError, WEBSITE_ROOT, parse_video_name, published_file,
+from catalog import (WEBSITE_ROOT, collection_directory, collection_file, parse_video_name,
                      read_catalog, read_website_config, read_yaml)
+
+VIDEO_UNAVAILABLE = "Este video ya no está disponible. Actualiza la página para consultar los videos disponibles."
 
 
 def create_app(config_path=None):
@@ -28,26 +33,10 @@ def create_app(config_path=None):
 
     @routes.get("/disenos/editorial")
     def editorial_design():
-        try:
-            design_settings = read_yaml(WEBSITE_ROOT / "config/designs.yaml")
-            filters = design_settings.get("editorial_filters")
-            if (not isinstance(filters, dict) or not filters
-                    or set(filters) - {"date", "cycle", "scene", "software"}
-                    or any(not isinstance(label, str) or not label.strip() for label in filters.values())):
-                raise CatalogError("designs.yaml: editorial_filters requiere filtros date, cycle, scene o software con etiquetas no vacías.")
-            animations = design_settings.get("editorial_animations")
-            if not isinstance(animations, dict):
-                raise CatalogError("designs.yaml: editorial_animations requiere un mapa de textos por animación.")
-            for animation, description in animations.items():
-                if (not isinstance(description, dict) or not description
-                        or set(description) - {"title", "short_description"}
-                        or any(not isinstance(value, str) or not value.strip() for value in description.values())):
-                    raise CatalogError(f"designs.yaml: editorial_animations/{animation} requiere title o short_description como texto no vacío.")
-        except CatalogError as error:
-            app.logger.error("No se pudo preparar el diseño editorial: %s", error)
-            abort(422, description=f"Diseño editorial detenido: {error}")
+        design_settings = read_yaml(WEBSITE_ROOT / "config/designs.yaml")
         return render_template("design_viewer.html", settings=settings, design="editorial",
-                               editorial_filters=filters, editorial_animations=animations)
+                               editorial_filters=design_settings["editorial_filters"],
+                               editorial_animations=design_settings["editorial_animations"])
 
     @routes.get("/disenos/panoramico")
     def panoramic_design():
@@ -57,30 +46,45 @@ def create_app(config_path=None):
     def videos():
         try:
             entries = read_catalog(settings)
-        except CatalogError as error:
-            app.logger.error("No se pudo reconstruir el catálogo: %s", error)
-            # Los registros conservan el contexto local; la respuesta no expone rutas absolutas.
-            message = str(error).replace(str(settings["video_root"]), "[publicación]").replace(str(WEBSITE_ROOT), "[website]")
-            return jsonify(error=f"Catálogo detenido: {message}"), 422
+        except OSError as error:
+            app.logger.error("No se pudieron leer las colecciones: %s", error)
+            return jsonify(error="No se pudo consultar la carpeta de videos. Revisa el registro del servicio."), 500
         for entry in entries:
             arguments = {"collection": entry["collection"], "filename": entry["filename"]}
             entry["video_url"] = url_for("website.media", **arguments)
             entry["download_url"] = url_for("website.download", **arguments)
+            entry["playback_url"] = url_for("website.playback", **arguments)
             entry["thumbnail_url"] = url_for("website.media", collection=entry["collection"],
                                              filename=Path(entry["filename"]).stem + ".jpg") if entry.pop("has_thumbnail") else None
-        return jsonify(videos=entries, collections=settings["collections"], demonstration=settings["demonstration"])
+        return jsonify(videos=entries, collections=settings["collections"])
 
     def media_path(collection, filename, suffixes):
-        if Path(filename).suffix not in suffixes:
+        suffix = Path(filename).suffix
+        if suffix not in suffixes or not parse_video_name(f"{Path(filename).stem}.mp4"):
             abort(404, description="Formato de archivo no disponible.")
-        try:
-            parse_video_name(filename if filename.endswith(".mp4") else Path(filename).stem + ".mp4")
-            path = published_file(settings["video_root"], collection, filename)
-        except CatalogError:
-            abort(404, description="Archivo o colección no disponible.")
-        if not path.is_file():
-            abort(404, description="El archivo ya no está disponible. Actualiza el catálogo.")
+        directory = collection_directory(settings["video_root"], collection)
+        path = collection_file(directory, filename) if directory else None
+        if path is None:
+            abort(404, description=VIDEO_UNAVAILABLE if suffix == ".mp4" else "Miniatura no disponible.")
         return path
+
+    @routes.get("/api/videos/<collection>/<filename>/playback")
+    def playback(collection, filename):
+        path = media_path(collection, filename, {".mp4"})
+        try:
+            probe = subprocess.run([
+                str(Path(sys.executable).parent / "ffprobe"), "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=width,height:format=duration", "-of", "json", str(path),
+            ], capture_output=True, text=True, check=True)
+        except subprocess.CalledProcessError as error:
+            app.logger.warning("No se pudieron leer los datos de reproducción de %s/%s: %s",
+                               collection, filename, error.stderr.strip())
+            abort(422, description="No se pudieron leer los datos de reproducción del video.")
+        data = json.loads(probe.stdout)
+        stream = next(iter(data.get("streams", [])), {})
+        duration = data.get("format", {}).get("duration")
+        return jsonify(duration_seconds=float(duration) if duration is not None else None,
+                       width=stream.get("width"), height=stream.get("height"))
 
     @routes.get("/media/<collection>/<filename>")
     def media(collection, filename):

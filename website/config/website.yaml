@@ -13,9 +13,42 @@ server:
   timeout: 60
 # Vacío en la raíz; por ejemplo /visualizaciones para comprobar un prefijo local.
 url_prefix: ""
-# Sólo se activa en las configuraciones temporales de comprobación.
-demonstration: false
 playback:
   speeds: [0.25, 0.5, 1, 1.5, 2]
   initial_speed: 1
   loop: true
+
+# Etiquetas de presentación para los identificadores del nombre del MP4.
+video_labels:
+  scene:
+    south_america:
+      title: Sudamérica
+      order: 1
+  source:
+    ecmwf-ifs:
+      title: IFS
+      kind: forecast
+      order: 1
+    ncep-gfs:
+      title: GFS
+      kind: forecast
+      order: 2
+    ncep-eta:
+      title: ETA
+      kind: forecast
+      order: 3
+    ncep-wrf:
+      title: WRF
+      kind: forecast
+      order: 4
+    ecmwf-era5:
+      title: ERA5
+      kind: reanalysis
+      order: 5
+  software:
+    met3d:
+      title: Met.3D
+      order: 1
+    paraview:
+      title: ParaView
+      order: 2

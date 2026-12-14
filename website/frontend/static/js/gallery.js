@@ -1,4 +1,5 @@
-import {formatDate, openPlayer} from "./player.js";
+import {openPlayer} from "./player.js";
+import {formatDate} from "./video-details.js";
 
 const settings = JSON.parse(document.querySelector("#website-settings").textContent);
 const controls = Object.fromEntries(["date", "cycle", "animation", "scene", "software"].map(field => [field, document.querySelector(`#${field}-filter`)]));
@@ -69,12 +70,6 @@ function updateGallery() {
     fragment.querySelector(".software-label").textContent = entry.software_info.title;
     fragment.querySelector(".scene-label").textContent = entry.scene_info.title;
     fragment.querySelector(".reference-label").textContent = `${formatDate(entry.date)} · ${entry.cycle}:00 UTC`;
-    const duration = entry.metadata.playback?.duration_seconds;
-    if (duration) {
-      const label = fragment.querySelector(".duration");
-      label.textContent = `${duration.toLocaleString("es-PE", {maximumFractionDigits: 1})} s`;
-      label.hidden = false;
-    }
     button.addEventListener("click", () => openPlayer(entry));
     gallery.append(fragment);
   }
