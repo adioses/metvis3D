@@ -50,6 +50,7 @@ website/video/*/*
 !website/video/*/.gitkeep
 website/validation/*
 !website/validation/.gitkeep
+website/logs/
 website/.local/
 website/build/
 website/dist/

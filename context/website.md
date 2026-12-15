@@ -58,7 +58,10 @@ web. Un flujo externo se encarga de incorporar, reemplazar y retirar archivos.
 ## Operación
 
 El sitio se ejecuta con Flask y Gunicorn en el ambiente `metvis3d-web`, que
-incluye FFprobe. El arranque de desarrollo es manual; el código conserva el
-perfil Docker y la unidad systemd con su informe de preparación. La
-generación de videos y miniaturas y la gestión de los archivos de las
-colecciones corresponden al flujo externo. [Guía del sitio](../docs/website.md).
+incluye FFprobe. El arranque de desarrollo es manual. En producción,
+`prepare_crontab.py --install` registra la entrada `@reboot` de la cuenta
+elegida y conserva las demás tareas. Los registros van a `website/logs/`.
+El arranque usa el mismo lanzador y admite colecciones vacías. La generación
+de videos y miniaturas y la gestión de los archivos de las colecciones
+corresponden al flujo externo.
+[Guía del sitio](../docs/website.md).

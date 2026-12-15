@@ -1,8 +1,8 @@
 # Operación del sitio web
 
 La [guía del sitio](../website.md) explica el arranque manual con Conda. Use
-esta referencia para gestionar las colecciones, ejecutar el perfil Docker o
-preparar el servicio en la máquina de destino.
+esta referencia para gestionar las colecciones y configurar el arranque
+automático en la máquina Linux de destino.
 
 ## Entregar y retirar videos
 
@@ -36,58 +36,55 @@ en Históricos, registre su fecha de referencia UTC en
 y la fecha o evento correspondientes. [Configuración del catálogo y los
 eventos](configuration.md) · [Salida de Met.3D](../animations.md#productos-y-entrega-a-la-web).
 
-## Ejecutar con Docker Compose
+## Configurar el arranque automático con cron
 
-Desde la raíz del repositorio, use el perfil `web` del
-[Compose](../../compose.yaml). El servicio monta el directorio
-`./website` del equipo en `/workspace/website` dentro del contenedor. Con la
-configuración versionada, el puerto se publica en
-`http://127.0.0.1:8050/` del equipo anfitrión.
+Instale manualmente el [ambiente Conda y los módulos web](../website.md#instalar-y-arrancar)
+en cada máquina Linux. Compruebe que cron está habilitado al arrancar el
+equipo. Use la cuenta que instalará la entrada y ejecutará la web. La misma
+cuenta debe poder leer el proyecto, el YAML y la raíz de videos, y escribir
+en el directorio de registros.
 
-```bash
-docker compose --profile web up --build -d web
-docker compose --profile web logs -f web
-```
-
-Use `docker compose --profile web stop web` para detenerlo. Si ya está
-ejecutando la web con Conda en el puerto 8050, detenga esa instancia antes
-de iniciar el contenedor en el mismo puerto.
-
-## Preparar systemd en la máquina de destino
-
-Instale primero el [ambiente Conda y los módulos web](../website.md#instalar-y-arrancar)
-en la máquina de destino. Con `metvis3d-web` activo, ejecute el
-[preparador](../../website/scripts/prepare_service.py) desde la raíz del
-repositorio con la cuenta que ejecutará el servicio.
+Con `metvis3d-web` activo, pruebe el arranque desde la raíz del repositorio.
+Termine la prueba con **Ctrl+C**.
 
 ```bash
-python website/scripts/prepare_service.py
+python website/scripts/run_website.py
 ```
 
-El comando genera `website/.local/metvis3d-web.service` a partir de la
-[plantilla versionada](../../website/deploy/metvis3d-web.service.in) y escribe
-el informe `website/validation/service-preparation.json`. La unidad contiene
-el usuario, el grupo y las rutas de esa instalación. Para preparar una
-configuración alternativa, pase `--config` al preparador.
-
-En la máquina de destino, con permisos de administración, instale la unidad
-y habilite el arranque automático.
+Con el ambiente todavía activo, instale la entrada a partir de la [plantilla
+versionada](../../website/deploy/crontab) con la misma cuenta que ejecutará
+la web.
 
 ```bash
-sudo install -m 0644 website/.local/metvis3d-web.service /etc/systemd/system/metvis3d-web.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now metvis3d-web.service
-systemctl status metvis3d-web.service
-journalctl -u metvis3d-web.service -n 50 --no-pager
+python website/scripts/prepare_crontab.py --install
+crontab -l
 ```
 
-Si actualiza una unidad ya instalada, reinicie el servicio después de
-ejecutar `daemon-reload`. Tras instalarlo en el equipo final, compruebe su
-estado y la apertura del sitio desde la red prevista. Compruebe también
-el arranque automático después de un reinicio coordinado. El
-[ROADMAP](../../context/ROADMAP.md#c-plataforma-web-piloto) registra el
-piloto en red local. La comprobación en la máquina de destino y la
-publicación en Internet corresponden al despliegue final.
+El [preparador](../../website/scripts/prepare_crontab.py) obtiene las rutas del
+clon y del ambiente Conda activo. Con `--install` añade o actualiza la
+entrada `@reboot` de la web y conserva las demás tareas de la cuenta. Repita
+la instalación si cambia la ubicación del repositorio o del ambiente. El
+lanzador carga por defecto `website/config/website.yaml`. Para otra
+configuración, pase `--config` al preparador con una ruta absoluta o
+relativa a `website/`.
+
+El instalador crea `website/logs/`. La salida de arranque, acceso y error se
+añade a `website/logs/metvis3d-web.log`. Para revisar la entrada antes de
+instalarla, ejecute el preparador sin `--install`; la imprime en la terminal.
+Si elige copiarla con `crontab -e`, cree antes el directorio `website/logs/`.
+
+```bash
+python website/scripts/prepare_crontab.py
+```
+
+Al arrancar el equipo, cron lanza Gunicorn una vez. Gunicorn repone los
+procesos que atienden solicitudes mientras el proceso principal siga
+activo. Si el proceso principal termina, el arranque siguiente será manual
+o en el próximo reinicio. La web puede arrancar con las colecciones vacías.
+
+Después de un reinicio coordinado, compruebe la apertura del sitio desde la
+red prevista y revise el registro con `tail -n 50 website/logs/metvis3d-web.log`
+desde la raíz del repositorio.
 
 ## Catálogo y archivos por HTTP
 
@@ -131,7 +128,7 @@ nombre original del MP4.
 
 | Caso | Qué revisar |
 |---|---|
-| La página no abre | Compruebe si Gunicorn está en ejecución y revise la dirección, el puerto y el prefijo. Consulte la terminal, los registros de Compose o el diario de systemd según el arranque. |
+| La página no abre | Revise la dirección, el puerto y el prefijo. Consulte la terminal en arranque manual. En arranque automático, compruebe la entrada con `crontab -l` y revise el registro indicado en ella. |
 | El MP4 no aparece | Revise la raíz configurada, la colección, la nomenclatura y la clave de animación en el catálogo. Recargue la página. |
 | El histórico figura en **Sin evento asignado** | Compare la fecha de referencia UTC en el MP4 con la clave del mapa de eventos. |
 | Falta la miniatura | Compruebe que el JPG esté en la misma carpeta y use el mismo nombre base. El video se puede seleccionar y reproducir. |

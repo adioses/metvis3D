@@ -104,4 +104,4 @@ archivos.
 
 - [Guía del sitio y sus vistas](docs/website.md)
 - [Configuración del catálogo, eventos históricos y diseño](docs/website/configuration.md)
-- [Operación con Conda, Docker y systemd](docs/website/operation.md)
+- [Operación y arranque automático con cron](docs/website/operation.md)

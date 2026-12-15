@@ -73,7 +73,7 @@ def create_app(config_path=None):
         path = media_path(collection, filename, {".mp4"})
         try:
             probe = subprocess.run([
-                str(Path(sys.executable).parent / "ffprobe"), "-v", "error", "-select_streams", "v:0",
+                str(Path(sys.prefix) / "bin" / "ffprobe"), "-v", "error", "-select_streams", "v:0",
                 "-show_entries", "stream=width,height:format=duration", "-of", "json", str(path),
             ], capture_output=True, text=True, check=True)
         except subprocess.CalledProcessError as error:

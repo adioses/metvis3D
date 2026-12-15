@@ -38,7 +38,7 @@ configuración Conda predeterminada, Gunicorn escucha en `0.0.0.0:8050`. Desde
 otro equipo de la red local, use la dirección IP de la máquina que ejecuta la
 web y ese mismo puerto. Termine el arranque manual con **Ctrl+C**.
 [Configuración del servidor](website/configuration.md#configuración-general) ·
-[Docker y systemd](website/operation.md).
+[Arranque automático con cron](website/operation.md#configurar-el-arranque-automático-con-cron).
 
 ## Consultar las colecciones
 
