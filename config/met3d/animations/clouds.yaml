@@ -92,7 +92,7 @@ timeline:
   max_forecast_hours: 120
 
 output:
-  directory: outputs/tmp_reimplentation
+  directory: website/video/recent
   filename: "{reference:%Y%m%d_%H}Z__{animation}__{scene}__{center}-{model}__{software}.mp4"
   width_px: 1920
   height_px: 1080

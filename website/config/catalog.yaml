@@ -1,25 +1,33 @@
 animations:
   dana:
     title: DANA
-    description: Visualización tridimensional de la estructura atmosférica asociada a depresiones aisladas en niveles altos.
+    description: Muestra la estructura en altura asociada a depresiones aisladas en niveles altos (DANA). La superficie violeta marca el valor de −4 PVU de vorticidad potencial entre 500 y 250 hPa. En el corte cercano a 350 hPa, los tonos van del violeta oscuro al lila claro. Las barbas azules indican el viento y las líneas negras muestran la altura geopotencial.
     order: 1
   dana_dvr:
     title: DANA volumétrica
-    description: Variante con renderizado directo de volumen para explorar la estructura atmosférica de casos seleccionados de DANA.
+    description: Muestra cómo se extienden en el espacio las regiones con vorticidad potencial de −2 PVU o menos entre 500 y 250 hPa. El volumen y el corte cercano a 350 hPa comparten una escala de violeta oscuro a lila claro. El corte incluye barbas azules de viento y líneas negras de altura geopotencial para examinar la circulación en altura.
     order: 2
   friaje:
     title: Friaje
-    description: Exploración de la estructura atmosférica de casos seleccionados para estudiar ingresos de aire frío.
+    description: Muestra la evolución de las masas de aire en niveles bajos, entre 1000 y 700 hPa, para estudiar ingresos de aire frío. La temperatura potencial equivalente, calculada a partir de la temperatura y la humedad específica, se representa por debajo de 320 K con una escala de azul oscuro a amarillo claro (250–320 K). Los tonos amarillos y rojizos destacan zonas con humedad relativa superior al 70 %, en una escala de 70 a 100 %
     order: 3
   jet:
     title: Corriente en chorro
-    description: Estructura tridimensional del viento en altura.
+    description: Muestra la forma y la evolución de las corrientes de viento intenso en altura. La superficie naranja une los puntos donde la rapidez del viento horizontal alcanza exactamente 50 m/s, entre 500 y 100 hPa.
     order: 4
+  jet_dvr:
+    title: Corriente en chorro
+    description: Muestra el volumen ocupado por los vientos horizontales de más de 40 m/s entre 500 y 100 hPa. La escala de velocidad va de 40 a 70 m/s, del azul al rojo pasando por el verde y el amarillo
+    order: 5
   anticyclones:
     title: Anticiclones
-    description: Visualización de presión al nivel del mar y circulación del viento sobre Sudamérica.
-    order: 5
+    description: Muestra la evolución de los sistemas de alta presión y del viento en niveles bajos sobre Sudamérica y los océanos vecinos. Las líneas negras unen puntos de igual presión reducida al nivel del mar. Las bandas azules indican presiones inferiores a 1002 hPa, el intervalo de 1002 a menos de 1020 hPa queda transparente y los tonos del amarillo al rojo destacan las presiones desde 1020 hPa. Las barbas azules indican la dirección y la rapidez del viento a 925 hPa
+    order: 6
   clouds:
     title: Nubosidad
-    description: Visualización tridimensional de la cobertura nubosa del modelo sobre Sudamérica.
-    order: 6
+    description: Combina la cobertura nubosa en tres dimensiones con la precipitación acumulada hasta el final del pronostico. Entre 1000 y 100 hPa, el gris claro se vuelve más opaco a medida que aumenta la cobertura nubosa, en una escala de 20 a 100 %. Sobre el terreno, la precipitación se muestra en una escala continua de azul a rojo, de 10 a 200 mm de lámina de agua. Las barbas azules indican el viento a 925 hPa.
+    order: 7
+  clouds_contours:
+    title: Nubosidad y precipitación
+    description: Muestra la cobertura nubosa entre 1000 y 100 hPa en gris claro, con mayor opacidad a medida que aumenta la cobertura del 20 al 100 %. Las bandas de color sobre el terreno indican intervalos de precipitación acumulada en milímetros y las barbas azules muestran el viento a 925 hPa.
+    order: 8

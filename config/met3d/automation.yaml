@@ -1,0 +1,50 @@
+# El orden de las recetas se aplica dentro de cada fecha y hora de referencia UTC.
+netcdf_directory: data/standardized
+error_log: outputs/met3d/batch-errors.log
+execution: parallel
+max_parallel_models: 1
+
+retention:
+  directory: website/video/recent
+  keep_latest: 3
+
+animations:
+  jet:
+    enable: false
+    config: config/met3d/animations/jet.yaml
+    models: [ecmwf-ifs, ncep-gfs, ncep-eta, ncep-wrf]
+    max_parallel_models: all
+
+  jet_dvr:
+    config: config/met3d/animations/jet_dvr.yaml
+    models: [ecmwf-ifs, ncep-gfs, ncep-eta, ncep-wrf]
+    max_parallel_models: all
+
+  friaje:
+    config: config/met3d/animations/friaje.yaml
+    models: [ecmwf-ifs, ncep-gfs, ncep-eta, ncep-wrf]
+    max_parallel_models: all
+
+  dana:
+    enable: false
+    config: config/met3d/animations/dana.yaml
+    models: [ecmwf-ifs, ncep-gfs, ncep-eta, ncep-wrf]
+    max_parallel_models: 2
+
+  dana_dvr:
+    config: config/met3d/animations/dana_dvr.yaml
+    models: [ecmwf-ifs, ncep-gfs, ncep-eta, ncep-wrf]
+    max_parallel_models: 2
+
+  anticyclones:
+    config: config/met3d/animations/anticyclones.yaml
+    models: [ecmwf-ifs]  # Añadir gfs cuando se actualice
+
+  clouds:
+    enable: false
+    config: config/met3d/animations/clouds.yaml
+    models: [ncep-gfs]
+
+  clouds_contours:
+    config: config/met3d/animations/clouds_contours.yaml
+    models: [ncep-gfs]

@@ -46,6 +46,34 @@ JPG cuando la receta la habilita.
 [Guía de animaciones](docs/animations.md) ·
 [Recetas de Met.3D](docs/met3D/recipes.md).
 
+### Automatización de Met.3D
+
+El lote procesa las corridas de `data/standardized/` por fecha y hora UTC,
+de la más antigua a la más reciente. Usa el destino de cada receta y omite
+los MP4 que ya existen. En modo `parallel`, cada receta puede indicar un
+`max_parallel_models` propio o usar el valor global. Jet y Jet DVR usan
+`all` para ejecutar todos sus modelos pendientes. DANA y DANA DVR ejecutan
+hasta dos modelos a la vez y las demás recetas usan el límite global de uno.
+Use `execution: serial` en la configuración global para ejecutar todo en
+serie. Los fallos se guardan en `outputs/met3d/batch-errors.log`.
+[Configuración del lote](config/met3d/automation.yaml).
+
+Con el ambiente `metvis3d` activo, ejecute el lote desde la raíz del
+proyecto.
+
+```bash
+python scripts/automatization_met3D_batch.py
+```
+
+Para ejecutarlo cada 15 minutos, agregue una línea como la siguiente con
+`crontab -e`. Sustituya las rutas y el intervalo por los de su instalación.
+
+```cron
+*/15 * * * * /ruta/a/conda run --no-capture-output -n metvis3d python /ruta/a/metvis3D/scripts/automatization_met3D_batch.py
+```
+
+### ParaView
+
 ParaView se conserva como piloto de animación del jet sobre Sudamérica. Su
 lanzador prepara la escena para revisión interactiva o renderiza un MP4 por
 lotes. [Lanzador ParaView](scripts/run_paraview_animation.py) ·

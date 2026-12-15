@@ -46,15 +46,15 @@ actors:
     background_colour: [0, 0, 0, 160]
 
 camera:
-  framing: adaptive
-  viewport_fraction: 0.86
+  framing: fixed
+  #viewport_fraction: 0.86
   vertical_scaling: 36
-  origin: {longitude: -24.6896, latitude: -136.1880, world_z: 141.4511}
-  y_axis: {longitude: -0.2489, latitude: 0.6658, world_z: 0.7034}
-  z_axis: {longitude: -0.2463, latitude: 0.6588, world_z: -0.7108}
+  origin: {longitude: -62.6428, latitude: -96.3181, world_z: 65.6872}
+  y_axis: {longitude: -0.0154, latitude: 0.6318, world_z: 0.7749}
+  z_axis: {longitude: -0.0189, latitude: 0.7747, world_z: -0.6320}
 
 output:
-  directory: outputs/tmp_reimplentation
+  directory: website/video/recent
   filename: "{reference:%Y%m%d_%H}Z__{animation}__{scene}__{center}-{model}__{software}.mp4"
   width_px: 1920
   height_px: 1080
