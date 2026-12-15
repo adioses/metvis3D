@@ -52,6 +52,48 @@ ausencia de `timeline`, el modo `--render` incluye todos los tiempos nativos
 del archivo. Cuando la receta declara una ventana, el lanzador trabaja con los
 plazos comprendidos en ella. [Selección temporal y encuadre](met3D/configuration.md).
 
+### Automatización de Met.3D
+
+El lote inventaría los NetCDF de `netcdf_directory` al iniciar y agrupa las
+corridas por `forecast_date` en UTC. Recorre las referencias de la más antigua
+a la más reciente y aplica las recetas en el orden de `animations`. Cada
+trabajo usa el lanzador común con `--render` y el destino de la receta. Si el
+MP4 ya existe, el lote omite su render. Un bloqueo en `.runtime/` permite una
+sola ejecución del lote a la vez. [Comando manual y ejemplo de crontab](../README.md#automatización-de-met3d).
+
+El [archivo de configuración del lote](../config/met3d/automation.yaml) es el
+predeterminado. Use `--config` para indicar otro YAML. Las rutas que contiene
+se resuelven desde la raíz del proyecto.
+
+| Clave | Comportamiento |
+| --- | --- |
+| `netcdf_directory` | Carpeta de entrada. La configuración del proyecto usa `data/standardized/`. |
+| `animations` | Mapa ordenado por nombre de receta. Cada entrada indica el YAML en `config` y los identificadores `centro-modelo` en `models`. Use `enable: false` para excluir una receta. |
+| `execution` | `serial` ejecuta todos los trabajos en serie. `parallel` permite ejecutar varios modelos de una misma receta y referencia UTC a la vez. Una receta puede usar `execution: serial` para ejecutarse en serie dentro de un lote paralelo. |
+| `max_parallel_models` | El valor global es un entero positivo. Cada receta puede usar su propio entero positivo o `all` para ejecutar todos sus modelos pendientes del grupo. |
+| `retention.directory`, `retention.keep_latest` | Carpeta de salida que se limpia y cantidad de videos válidos a conservar por animación, escena, centro, modelo y motor. La configuración del proyecto usa `website/video/recent/` y `3`. |
+| `error_log` | Registro de fallos. La configuración del proyecto usa `outputs/met3d/batch-errors.log`. |
+
+La retención se aplica a los productos de las recetas habilitadas cuyo
+`output.directory` coincide con `retention.directory` y cuyo nombre usa el
+[patrón de entrega a la web](#productos-y-entrega-a-la-web). El lote usa
+`ffprobe` desde `PATH` para comprobar que el MP4 contiene video legible. Si la
+receta exige miniatura, el JPG también debe estar disponible. Los MP4
+ilegibles y las miniaturas faltantes se registran como errores y sus productos
+quedan fuera del conteo de videos válidos.
+
+Después de verificar un nuevo producto, el lote conserva los más recientes de
+la serie por fecha y hora UTC de referencia y retira cada MP4 excedente junto
+con su JPG. Si el render o la comprobación del nuevo producto falla, el lote
+conserva los videos anteriores y continúa con los demás trabajos. Cuando la
+serie ya tiene la cantidad de videos válidos configurada, las referencias
+anteriores al más antiguo de los conservados se omiten aunque su NetCDF siga
+disponible. Gestione manualmente los videos de las recetas deshabilitadas.
+
+El lote devuelve un código de salida distinto de cero cuando registra un
+fallo. Para un error de render, consulte también el `*.error.log` que deja
+el lanzador en el destino de la receta.
+
 ### Temporales y ejecución en paralelo
 
 Cada ejecución usa `.runtime/` bajo la raíz del proyecto. La identidad de la
@@ -107,8 +149,8 @@ real puede variar según los datos y la configuración.
 
 ### Productos y entrega a la web
 
-Las recetas escriben en `outputs-directory` configurado en los yaml. El patrón de
-nombre toma la referencia UTC del NetCDF.
+Las recetas escriben en la carpeta indicada por `output.directory`. El patrón
+de nombre toma la referencia UTC del NetCDF.
 
 ```text
 YYYYMMDD_HHZ__animacion__escena__centro-modelo__software.mp4

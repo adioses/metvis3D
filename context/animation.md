@@ -42,5 +42,14 @@ raíz de videos configurada por la web. El catálogo descubre el MP4 y, cuando
 existe, su JPG del mismo nombre base. La escritura en la carpeta configurada
 completa la entrega.
 
-La [guía de animaciones](../docs/animations.md) describe la operación del
-lanzador y enlaza la referencia de configuración de Met.3D.
+## Procesamiento periódico de Met.3D
+
+El lote ejecuta las recetas habilitadas en orden de referencia UTC y omite los
+MP4 ya entregados. La retención se aplica en la carpeta de salida configurada
+y conserva los videos válidos más recientes de cada animación, escena, fuente
+y motor. El lote retira el MP4 excedente y su miniatura después de verificar
+una nueva entrega de la misma serie. Ante un fallo de render o verificación,
+conserva las entregas anteriores.
+
+La [guía de animaciones](../docs/animations.md) describe el lanzador y la
+[operación del lote](../docs/animations.md#automatización-de-met3d).

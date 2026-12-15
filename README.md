@@ -48,15 +48,17 @@ JPG cuando la receta la habilita.
 
 ### Automatización de Met.3D
 
-El lote procesa las corridas de `data/standardized/` por fecha y hora UTC,
-de la más antigua a la más reciente. Usa el destino de cada receta y omite
-los MP4 que ya existen. En modo `parallel`, cada receta puede indicar un
-`max_parallel_models` propio o usar el valor global. Jet y Jet DVR usan
-`all` para ejecutar todos sus modelos pendientes. DANA y DANA DVR ejecutan
-hasta dos modelos a la vez y las demás recetas usan el límite global de uno.
-Use `execution: serial` en la configuración global para ejecutar todo en
-serie. Los fallos se guardan en `outputs/met3d/batch-errors.log`.
-[Configuración del lote](config/met3d/automation.yaml).
+El lote procesa las corridas de `data/standardized/` de la más antigua a la
+más reciente según su referencia UTC. La configuración define las recetas
+habilitadas, sus modelos y los límites de ejecución en paralelo. El lote
+omite los MP4 que ya existen en el destino de cada receta.
+
+En `website/video/recent/`, la configuración conserva los tres videos válidos
+más recientes por animación, escena y modelo. Después de verificar un nuevo
+video, el lote retira los MP4 excedentes y sus miniaturas. Los fallos se
+guardan en `outputs/met3d/batch-errors.log`.
+[Configuración del lote](config/met3d/automation.yaml) ·
+[Operación y retención](docs/animations.md#automatización-de-met3d).
 
 Con el ambiente `metvis3d` activo, ejecute el lote desde la raíz del
 proyecto.
