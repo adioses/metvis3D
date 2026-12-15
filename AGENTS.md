@@ -15,7 +15,7 @@ web piloto e integración/documentación del flujo.
 - `src/standardize/grib2_to_netcdf.py` contiene el conversor operativo
   `Grib2ToNetCDF`: WGRIB2 inventaría metadatos, PyGRIB lee coordenadas y
   matrices, y NetCDF4 escribe la salida.
-- `scripts/report_grib2_inventory.py` genera los reportes de inventario GRIB2
+- `scripts/utils/report_grib2_inventory.py` genera los reportes de inventario GRIB2
   y remapeos.
 - Los softwares para generan videos son met3d y paraview, paraview todavia 
   esta esquematizado pero aún falta desarrollar
@@ -64,11 +64,11 @@ web piloto e integración/documentación del flujo.
   datos o propósito de una etapa; no deben describir sintaxis evidente de
   Python.
 
-## Documentación de seguimiento
+## Reglas y requisitos del proyecto
 
-- `context/STATUS.md`: foto actual del avance, bloqueos y siguiente actividad.
-- `context/DECISIONS.md`: registro de decisiones confirmadas del proyecto.
-- `context/ROADMAP.md`: hitos contractuales y resultados esperados.
+- Las reglas de estandarización, animación y sitio web están en
+  `context/standardize.md`, `context/animation.md` y `context/website.md`.
+- `context/ROADMAP.md` contiene los hitos contractuales y resultados esperados.
 
 En todo esto proyecto es una investigación y desarrollo por ende cualquier pedido de elaboración y/o codigo se considera
 como temporal hasta indicar que se ha testeado y aprobado lo implementado, una vez hecho esto recien se procede a actualizar 

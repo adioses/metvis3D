@@ -5,7 +5,7 @@ preparación de variables NetCDF y escritura por archivo GRIB. El tiempo total
 se mide de forma independiente alrededor de toda la conversión.
 
 Uso:
-    python scripts/benchmark_grib2_to_netcdf.py \
+    python scripts/utils/benchmark_grib2_to_netcdf.py \
         --input-dir data/raw/GFS27 \
         --input-pattern "gfs*.f[0-9][0-9][0-9]" \
         --model gfs --center ncep \
@@ -18,11 +18,15 @@ Uso:
 
 import argparse
 import logging
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from standardize.grib2_to_netcdf import Grib2ToNetCDF
 

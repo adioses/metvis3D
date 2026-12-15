@@ -1,18 +1,22 @@
 """Genera un reporte Markdown de las variables presentes en una corrida GRIB2.
 
 Uso:
-    python scripts/report_grib2_inventory.py "data/raw/ECMWF/*.grib2" \
+    python scripts/utils/report_grib2_inventory.py "data/raw/ECMWF/*.grib2" \
         --center ecmwf --model ifs \
         --output outputs/grib2-analysis/ecmwf-inventory.md
 """
 
 import argparse
 import glob
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from standardize.grib2_to_netcdf import Grib2ToNetCDF
 
@@ -300,7 +304,7 @@ def main() -> None:
                 "Para consultar candidatos ECMWF definidos por ecCodes:",
                 "",
                 "```bash",
-                "python scripts/inspect_ecmwf_parameter.py "
+                "python scripts/utils/inspect_ecmwf_parameter.py "
                 f"{signatures} --output outputs/grib2-analysis/ecmwf-parameters.md",
                 "```",
             ]

@@ -1,107 +1,90 @@
 # metvis3d
 
-El proyecto estandariza datos meteorológicos de pronóstico y reanálisis,
-produce animaciones 3D reproducibles y las publica en un sitio web.
-
-## Decisiones iniciales
-
-- Jupyter Lab sirve para ajustar configuraciones; la ejecución repetible se
-  realiza mediante comandos Python y archivos YAML.
-- ParaView y Met.3D generan videos desde configuraciones y scripts reproducibles.
-
-## Estructura
-
-```text
-config/       Configuración versionada de conversión, análisis y animaciones.
-src/          Paquetes Python de estandarización y visualización.
-notebooks/    Exploración y ajuste visual; no contiene lógica operativa única.
-src/animation/met3D/  Motor, sesión y plantillas nativas de Met.3D.
-paraview/     Scripts de render ParaView y datos temporales descartables.
-assets/       DEM, límites, paletas meteorológicas y recursos institucionales.
-data/         Datos de trabajo no versionados.
-outputs/      PNG, videos y productos publicados no versionados.
-website/      Biblioteca web local y ambiente Conda independiente.
-docs/         Especificaciones técnicas.
-```
-
-Docker Compose monta los GRIB2 originales desde `../source` como `data/raw` en
-modo de sólo lectura. No deben copiarse, moverse ni modificarse desde los
-procesos del proyecto. Los índices `.idx` de cfgrib se crean junto a cada GRIB
-original.
-
-La raíz del proyecto puede ubicarse en cualquier ruta de la workstation o del
-HPC. En esos ambientes, los GRIB2 deben estar disponibles bajo `data/raw/` con
-la jerarquía definida por los YAML de `config/models/`, preferiblemente mediante
-un montaje de sólo lectura. Las configuraciones no contienen rutas de usuario
-ni rutas absolutas de una máquina.
-
-`paraview/render_data/` contiene datos temporales preparados exclusivamente
-para ParaView. `paraview/render_cache/` contiene los fotogramas de trabajo.
-Ambos directorios son descartables; los videos aprobados se escriben en
-`outputs/`.
-
-- [Guía de animaciones con Met.3D](docs/animations.md#met3d)
-- [Referencia de las recetas oficiales de Met.3D](docs/met3D/recipes.md)
-- [Guía de ParaView](docs/paraview.md)
-
-## Estandarización
-
-La guía de operación explica cómo convertir pronósticos GRIB2 y ventanas
-ERA5 a NetCDF. El contrato define el formato que recibe la etapa de
-animación. [Guía de estandarización](docs/standardize.md) ·
-[Contrato NetCDF](context/standardize.md#contrato-netcdf).
+MetVis3D prepara datos meteorológicos de pronóstico y reanálisis, genera
+animaciones 3D reproducibles y permite consultarlas en un sitio web. Las
+tres etapas pueden ejecutarse de forma independiente. El NetCDF conecta la
+estandarización con la animación y los MP4 terminados alimentan el catálogo
+web.
 
 ## Entorno
 
-El entorno de referencia es Conda:
+Se requiere Linux con Conda. Met.3D requiere OpenGL superior a 3.5. Para
+renderizar por lotes también se necesitan Xvfb, `xvfb-run`, `xauth` y soporte
+GLX. El modo interactivo usa una sesión gráfica.
+
+Desde la raíz del repositorio, cree y active el ambiente de estandarización
+y animación. Use el mismo ambiente en la estación de trabajo y en el HPC.
+[Dependencias científicas y de renderizado](environment.yml).
 
 ```bash
 conda env create -f environment.yml
 conda activate metvis3d
-pip install -e .
 ```
 
-El entorno unificado requiere Linux y OpenGL para las visualizaciones 3D. El
-archivo incluye Met.3D, ParaView y FFmpeg, por lo que el HPC usa el mismo
-`environment.yml` directamente mediante Conda, sin instalaciones externas de
-esos programas.
+## 1. Estandarización
 
-## Desarrollo local con Docker
+El conversor de pronóstico toma los GRIB2 de una corrida de GFS, IFS, ETA o
+WRF y escribe un NetCDF por corrida. Los YAML de `config/models/` definen la
+ubicación de los datos, el calendario de plazos y las variables
+seleccionadas. La salida se guarda por defecto en `data/standardized/`.
+[Lanzador GRIB2](scripts/convert_grib2_to_netcdf.py) ·
+[Guía de estandarización](docs/standardize.md) ·
+[Contrato NetCDF](context/standardize.md#contrato-netcdf).
 
-```bash
-docker compose up --build
-```
+Para ERA5, primero se envían las solicitudes al Climate Data Store con
+`submit_era5.py`, luego se recuperan los bloques GRIB1 con
+`download_era5.py` y finalmente se convierten a NetCDF con
+`convert_grib1_to_netcdf.py`. [Flujo de ERA5](docs/standardize/era5-grib1.md).
 
-Jupyter Lab quedará disponible solo en esta Mac mediante la URL con token que
-aparece en los registros del contenedor. Para abrir comandos puntuales dentro
-del mismo entorno:
+## 2. Animación
 
-```bash
-docker compose run --rm dev wgrib2 -version
-docker compose run --rm dev python -c "import pygrib, netCDF4"
-```
+Met.3D es el motor operativo de animación. A partir de un NetCDF
+estandarizado y una receta YAML, su lanzador permite abrir la escena,
+exportar un fotograma de un plazo nativo o renderizar un MP4 y su miniatura
+JPG cuando la receta la habilita.
+[Lanzador Met.3D](scripts/run_met3d_animation.py) ·
+[Guía de animaciones](docs/animations.md) ·
+[Recetas de Met.3D](docs/met3D/recipes.md).
 
-## Visualizaciones 3D
+ParaView se conserva como piloto de animación del jet sobre Sudamérica. Su
+lanzador prepara la escena para revisión interactiva o renderiza un MP4 por
+lotes. [Lanzador ParaView](scripts/run_paraview_animation.py) ·
+[Guía del piloto](docs/paraview.md).
 
-La biblioteca web usa el ambiente independiente `metvis3d-web`. Desde la
-raíz del repositorio, cree el ambiente e instale el código web una vez.
+## 3. Sitio web
+
+Visualizaciones 3D permite filtrar, reproducir y descargar los videos
+terminados. Con la configuración predeterminada, el catálogo consulta
+`website/video/recent/` y `website/video/historical/`. Cada MP4 puede estar
+acompañado por una miniatura JPG del mismo nombre base. Los cambios en
+las colecciones se reflejan al recargar la página.
+
+El sitio usa su propio ambiente Conda. Desde la raíz del repositorio,
+instale el ambiente y el código web una vez por máquina.
 
 ```bash
 conda env create -f website/environment.yml
-conda run -n metvis3d-web python -m pip install --no-build-isolation --no-deps -e ./website
+conda activate metvis3d-web
+python -m pip install --no-build-isolation --no-deps -e ./website
+python website/scripts/run_website.py
 ```
 
-Inicie el sitio con el lanzador web.
+Abra `http://127.0.0.1:8050/` en el equipo que ejecuta el sitio.
+[Guía del sitio](docs/website.md) ·
+[Catálogo y eventos históricos](docs/website/configuration.md) ·
+[Operación y arranque con cron](docs/website/operation.md).
 
-```bash
-conda run --no-capture-output -n metvis3d-web python website/scripts/run_website.py
-```
+## Organización del repositorio
 
-Abra `http://127.0.0.1:8050/` y termine el arranque manual con **Ctrl+C**. La
-web consulta los MP4 y sus JPG opcionales en `website/video/recent/` y
-`website/video/historical/`. Recargue la página después de añadir o retirar
-archivos.
-
-- [Guía del sitio y sus vistas](docs/website.md)
-- [Configuración del catálogo, eventos históricos y diseño](docs/website/configuration.md)
-- [Operación y arranque automático con cron](docs/website/operation.md)
+| Ruta | Contenido |
+|---|---|
+| `context/` | Reglas por etapa y hoja de ruta contractual. |
+| `docs/` | Guías de operación y referencias técnicas. |
+| `docs/analysis/` | Análisis no operativos realizados durante el desarrollo. |
+| `scripts/` | Lanzadores de estandarización y animación. |
+| `scripts/utils/` | Utilidades de diagnóstico, inspección, inventario y medición. |
+| `config/`, `src/`, `assets/` | Configuraciones, código científico y recursos geográficos y visuales. |
+| `paraview/` | Scripts de renderizado y temporales del piloto. |
+| `website/` | Aplicación web, configuración, arranque y colecciones de video. |
+| `data/`, `outputs/` | Datos de trabajo y productos generados. |
+| `notebooks/` | Cuadernos de exploración. |

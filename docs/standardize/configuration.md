@@ -29,14 +29,18 @@ conversión se detiene.
 | Clave | Uso |
 |---|---|
 | `model.id`, `model.center` | Identifican el reanálisis y su centro productor. |
-| `source.directory_template` | Carpeta que contiene los pares diarios GRIB1. |
-| `source.file_templates.pl`, `source.file_templates.sl` | Nombres para presión y superficie. Ambas plantillas deben incluir `{date}`. |
-| `source.time_step_hours` | Cadencia UTC de los datos, en horas. Debe ser un entero positivo que divida 24. El inicio y el horizonte de la ventana deben ajustarse al paso. |
-| `selected_variables` | Mapa por nombre final. Cada entrada indica el producto de origen en `source` (`pl` o `sl`) y el `param_id` que se selecciona antes de traducir a GRIB2. Los identificadores deben ser únicos dentro de cada producto. |
+| `download.product_type` | Tipo de producto solicitado al CDS. La configuración versionada usa `reanalysis`. |
+| `download.area` | Dominio de descarga en grados, en el orden oeste, sur, este y norte. Puede cambiarse con `--area` al enviar las solicitudes. |
+| `download.time_step_hours` | Cadencia UTC. El envío exige un paso de 1 h. El conversor lee el paso de su YAML y comprueba que el inicio y el horizonte de la ventana se ajusten a ese paso. |
+| `download.pressure_levels` | Niveles de presión en hPa que se solicitan para `pl`. |
+| `download.datasets.pl`, `download.datasets.sl` | Identificadores de los conjuntos de presión y superficie del CDS. |
+| `download.file_template` | Nombre de cada archivo descargado. Mantenga el patrón `ERA5-AAAAMMDD-AAAAMMDD-pl.grib` o `ERA5-AAAAMMDD-AAAAMMDD-sl.grib` para que el conversor identifique el rango y el producto. |
+| `selected_variables` | Mapa de campos para el envío. Cada entrada aporta `source` (`pl` o `sl`) y `cds_name`. La conversión usa los mensajes presentes en los bloques de la ventana y aplica las reglas de remapeo GRIB2. |
 
-La configuración versionada define los productos, la cadencia y las
-variables de la operación habitual. [YAML de ERA5](../../config/models/era5.yaml) ·
-[Preparación de ERA5](era5-grib1.md).
+El envío recibe el destino con `--output-directory`. Al convertir, proporcione
+la carpeta de los GRIB1 con `--input-directory`. El conversor permite elegir
+otro YAML con `--model-configuration`. [YAML de ERA5](../../config/models/era5.yaml) ·
+[Envío, descarga y conversión de ERA5](era5-grib1.md).
 
 ## Longitudes y precisión
 

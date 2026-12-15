@@ -1,5 +1,7 @@
 # Revisión 2D de TPE para ingresos fríos
 
+**Material no operativo.** Este análisis se realizó durante el desarrollo del proyecto.
+
 El diagnóstico genera mapas de temperatura potencial equivalente (TPE) y
 viento horizontal en niveles nativos, para contrastar la región de TPE inferior
 a 320 K con la animación de Met.3D. El NetCDF estandarizado se abre sólo para
@@ -10,11 +12,11 @@ lectura. No se generan nuevos NetCDF ni se interpola o completa información.
 Desde la raíz del proyecto, con el ambiente de `environment.yml`:
 
 ```bash
-conda run -n metvis3d python scripts/plot_friaje_tpe.py \
+conda run -n metvis3d python scripts/utils/plot_friaje_tpe.py \
   --netcdf data/standardized/ncep-gfs_20261014_00Z.nc
 ```
 
-La lógica operativa está en `src/visualize/friaje_maps.py`. Los parámetros se
+El cálculo de los mapas está en `src/visualize/friaje_maps.py`. Los parámetros se
 declaran en `config/analysis/friaje_tpe.yaml`: variables, niveles, umbral,
 selección temporal, cartografía, colores, separación de flechas y salida.
 El dominio se lee de la escena existente `south_america`, conservando el área
@@ -159,7 +161,7 @@ Se reutilizó la misma configuración, sin modificar niveles, umbral, dominio
 ni código de cálculo:
 
 ```bash
-conda run -n metvis3d python scripts/plot_friaje_tpe.py \
+conda run -n metvis3d python scripts/utils/plot_friaje_tpe.py \
   --netcdf data/standardized/ecmwf-ifs_20260620_00Z.nc
 ```
 
@@ -222,7 +224,7 @@ nativos del volumen 1000–700 hPa utilizado por la animación.
 ## Análisis de GFS del 2026-06-20 00 UTC
 
 ```bash
-conda run -n metvis3d python scripts/plot_friaje_tpe.py \
+conda run -n metvis3d python scripts/utils/plot_friaje_tpe.py \
   --netcdf data/standardized/ncep-gfs_20260620_00Z.nc
 ```
 

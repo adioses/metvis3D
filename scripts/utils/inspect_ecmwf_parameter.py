@@ -1,7 +1,7 @@
 """Investiga candidatos ECMWF ecCodes a partir de firmas GRIB2 locales.
 
 Uso:
-    python scripts/inspect_ecmwf_parameter.py 0-1-193 2-0-201 \
+    python scripts/utils/inspect_ecmwf_parameter.py 0-1-193 2-0-201 \
         --output outputs/grib2-analysis/ecmwf-parameters.md
 """
 

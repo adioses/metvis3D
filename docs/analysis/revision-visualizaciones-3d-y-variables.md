@@ -1,5 +1,7 @@
 # Revisión técnica: animaciones meteorológicas 3D y variables a representar
 
+**Material no operativo.** Este análisis se realizó durante el desarrollo del proyecto.
+
 **Estado:** borrador de investigación para el primer entregable del TDR  
 **Fecha de consulta:** 25 de septiembre de 2026  
 **Alcance:** sustentar la selección de variables para animaciones meteorológicas
@@ -9,8 +11,8 @@ contrato de datos.
 **Actualización de producto, 2026-11-17:** se aprobó la composición de
 anticiclones con PNM por rangos y partículas de viento con rastros de seis
 horas en todo el dominio disponible de Sudamérica. La referencia comprobada
-es IFS del 2026-09-03 00 UTC. La [receta vigente de anticiclones](met3D/recipes.md#anticiclones)
-describe la configuración y los campos requeridos. La [guía de animaciones](animations.md#met3d)
+es IFS del 2026-09-03 00 UTC. La [receta vigente de anticiclones](../met3D/recipes.md#anticiclones)
+describe la configuración y los campos requeridos. La [guía de animaciones](../animations.md#met3d)
 explica cómo ejecutar el lanzador común. La investigación y los demás
 productos propuestos en esta revisión mantienen su alcance original.
 

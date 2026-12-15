@@ -16,8 +16,8 @@ la salida.
 conda activate metvis3d
 ```
 
-Ubique los datos de origen según las plantillas del YAML correspondiente.
-Los lanzadores buscan los archivos a partir de la fecha y hora UTC indicadas.
+Para pronóstico, ubique los GRIB2 según las rutas y plantillas del modelo.
+Para ERA5, indique la carpeta que contiene los bloques GRIB1 descargados.
 [Configuración de modelos](standardize/configuration.md).
 
 ## Convertir una corrida GRIB2
@@ -39,22 +39,27 @@ El lanzador exige todos los archivos esperados hasta el plazo inclusive.
 `--forecast-hours`, respectivamente.
 [Características de los datos GRIB2](standardize/grib2-description.md).
 
-## Convertir una ventana ERA5
+## Obtener y convertir datos ERA5
 
-El [lanzador de ERA5](../scripts/convert_grib1_to_netcdf.py) recibe la fecha
-y hora UTC de inicio y la duración inclusiva en horas. El inicio y la
-duración se ajustan a la cadencia del YAML. Con un paso de 3 h, el comando
-siguiente solicita cuatro tiempos válidos. Sustituya `YYYYMMDD` por la
-fecha de inicio.
+1. Envíe las solicitudes de presión y superficie al Climate Data Store. El
+   envío guarda los identificadores en `solicitudes.json`.
+   [Script de envío](../scripts/submit_era5.py).
+2. Pase ese registro a `--requests` para recuperar los bloques disponibles.
+   [Script de descarga](../scripts/download_era5.py).
+3. Indique la carpeta descargada con `--input-directory`. El conversor
+   procesa la carpeta completa si se omiten las opciones de ventana.
+   [Conversor ERA5](../scripts/convert_grib1_to_netcdf.py).
+
+Este ejemplo convierte todos los bloques de la carpeta indicada.
 
 ```bash
 python scripts/convert_grib1_to_netcdf.py \
-  --date YYYYMMDD --init-hour 00 --forecast-hours 9
+  --input-directory data/raw/ERA5/ejemplo
 ```
 
-`--model-configuration RUTA` permite indicar otro YAML de ERA5. El
-predeterminado es `config/models/era5.yaml`.
-[Archivos de entrada, ventanas y acumulados de ERA5](standardize/era5-grib1.md).
+Para convertir solo una parte de la carpeta, use juntos `--date`,
+`--init-hour` y `--forecast-hours`. El horizonte es inclusivo y debe
+ajustarse a la cadencia del YAML. [Envío, descarga y conversión de ERA5](standardize/era5-grib1.md).
 
 ## Opciones comunes
 
@@ -80,10 +85,10 @@ ncdump -h ruta/al/archivo.nc
 ncdump -v time ruta/al/archivo.nc
 ```
 
-Si el lanzador avisa que faltan variables seleccionadas o que se omitió el
-último tiempo de ERA5, revise la cobertura antes de usar el archivo. Para
-animar, confirme el paso uniforme y la disponibilidad de los campos, niveles
-y unidades de la receta. [Guía de animaciones](animations.md).
+Si el conversor de pronóstico avisa que faltan variables seleccionadas,
+revise la cobertura antes de usar el archivo. Para animar, confirme el paso
+uniforme y la disponibilidad de los campos, niveles y unidades de la receta.
+[Guía de animaciones](animations.md).
 
 ## Referencias técnicas
 
@@ -91,4 +96,4 @@ y unidades de la receta. [Guía de animaciones](animations.md).
 - [Características de los datos GRIB2 y diseño del inventario](standardize/grib2-description.md)
 - [Lectura e inventario de GRIB2](standardize/grib2-inventory.md)
 - [Referencia de parámetros GRIB2](standardize/grib2-parameter-reference.md)
-- [Adaptación de ERA5 de GRIB1 a NetCDF](standardize/era5-grib1.md)
+- [Flujo ERA5 desde el CDS hasta NetCDF](standardize/era5-grib1.md)

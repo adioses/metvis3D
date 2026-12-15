@@ -1,7 +1,7 @@
 """Diagnostica una DANA austral con PV calculada desde un NetCDF en presión.
 
 Uso:
-    conda run -n metvis3d python scripts/analyze_dana_pv.py
+    conda run -n metvis3d python scripts/utils/analyze_dana_pv.py
 
 El análisis es exploratorio. No modifica el NetCDF ni las configuraciones de
 Met.3D y sólo escribe figuras y una tabla de estadísticas bajo ``outputs/``.
@@ -21,7 +21,7 @@ from metpy.units import units
 from netCDF4 import Dataset, num2date
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def parse_arguments() -> argparse.Namespace:

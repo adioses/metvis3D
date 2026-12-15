@@ -1,5 +1,7 @@
 # Diagnóstico exploratorio de PV para una DANA
 
+**Material no operativo.** Este análisis se realizó durante el desarrollo del proyecto.
+
 Este diagnóstico es previo a la visualización 3D: permite elegir un plazo, un
 dominio y una isosuperficie fundamentados en el campo meteorológico. Calcula la
 vorticidad potencial (PV) baroclínica con temperatura y viento del NetCDF en
@@ -10,7 +12,7 @@ La configuración versionada es
 
 ```bash
 conda env update -n metvis3d -f environment.yml
-conda run -n metvis3d python scripts/analyze_dana_pv.py
+conda run -n metvis3d python scripts/utils/analyze_dana_pv.py
 ```
 
 Los resultados no versionados se guardan bajo `outputs/dana-pv-diagnostic/`:

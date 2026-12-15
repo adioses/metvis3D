@@ -74,10 +74,11 @@ archivos muestreados.
 
 ## Adaptación de ERA5
 
-ERA5 es un reanálisis. La preparación traduce los pares diarios GRIB1 de
-presión y superficie y reúne los mensajes en un GRIB2 por fecha y hora de
-validez. El escritor común recibe así un archivo por tiempo válido y
-conserva esos tiempos en el NetCDF.
+ERA5 es un reanálisis. Cada bloque de fechas tiene un GRIB1 de presión y
+otro de superficie. La preparación traduce los mensajes de los dos
+productos y los reúne en un GRIB2 por fecha y hora de validez. El escritor
+común recibe un archivo por tiempo válido y conserva esos tiempos en el
+NetCDF.
 
 En pronóstico, `forecast_date` identifica la inicialización de la corrida.
 Para ERA5, el adaptador fija ese atributo al inicio UTC de la ventana

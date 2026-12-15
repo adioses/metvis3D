@@ -1,7 +1,7 @@
 """Compara visualmente TMP a 2 m del GRIB original y un NetCDF convertido.
 
 Uso:
-    python scripts/plot_grib2_netcdf_tmp2m.py \
+    python scripts/utils/plot_grib2_netcdf_tmp2m.py \
         --grib "data/raw/ECMWF/*.grib2" \
         --netcdf data/standardized/ecmwf-ifs_20260903_00Z.nc \
         --valid-time 2026090300 \

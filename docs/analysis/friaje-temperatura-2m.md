@@ -1,5 +1,7 @@
 # Diagnóstico 2D del descenso de temperatura a 2 m
 
+**Material no operativo.** Este análisis se realizó durante el desarrollo del proyecto.
+
 Este diagnóstico cuantifica el enfriamiento simulado en una corrida y permite
 revisar su coherencia espacial y temporal antes de interpretar una animación
 de friaje. Se conserva el NetCDF estandarizado, sin interpolación ni relleno
@@ -8,7 +10,7 @@ de valores. Los resultados son de modelo, no observaciones de estaciones.
 ## Ejecución reproducible
 
 ```bash
-conda run -n metvis3d python scripts/analyze_friaje_tmp2m.py \
+conda run -n metvis3d python scripts/utils/analyze_friaje_tmp2m.py \
   --netcdf data/standardized/ncep-gfs_20261014_00Z.nc
 ```
 
@@ -195,7 +197,7 @@ PY
 ## Resultados de la corrida IFS de 2026-06-20 00 UTC
 
 ```bash
-conda run -n metvis3d python scripts/analyze_friaje_tmp2m.py \
+conda run -n metvis3d python scripts/utils/analyze_friaje_tmp2m.py \
   --netcdf data/standardized/ecmwf-ifs_20260620_00Z.nc
 ```
 

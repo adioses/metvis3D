@@ -1,7 +1,7 @@
 """Ubica valores ausentes de altura geopotencial sobre un mapa físico base.
 
 Uso:
-    conda run -n metvis3d python scripts/plot_hgtprs_missing_values.py
+    conda run -n metvis3d python scripts/utils/plot_hgtprs_missing_values.py
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import yaml
 from netCDF4 import Dataset, num2date
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def load_configuration(configuration_file: Path) -> dict:

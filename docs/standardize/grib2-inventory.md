@@ -77,12 +77,12 @@ intervalo. [Tabla de procesamiento estadístico de NCEP](https://www.nco.ncep.no
 ## Generar el reporte de una corrida
 
 Desde la raíz del repositorio, con el entorno `metvis3d` activo, ejecute
-el [lanzador del inventario](../../scripts/report_grib2_inventory.py).
+la [utilidad de inventario](../../scripts/utils/report_grib2_inventory.py).
 Sustituya la ruta del ejemplo por la de una única corrida. Ajuste el
 patrón a los nombres del modelo, ya que algunos GRIB2 carecen de extensión.
 
 ```bash
-PYTHONPATH=src python scripts/report_grib2_inventory.py \
+python scripts/utils/report_grib2_inventory.py \
   "data/raw/ECMWF/YYYYMMDDHH/*.grib2" --center ecmwf --model ifs \
   --output outputs/grib2-analysis/ifs-inventory.md
 ```
@@ -124,7 +124,7 @@ with pygrib.open("archivo.grib2") as source:
     values = message.values
 ```
 
-Para una firma de ECMWF, el [inspector de parámetros](../../scripts/inspect_ecmwf_parameter.py)
+Para una firma de ECMWF, el [inspector de parámetros](../../scripts/utils/inspect_ecmwf_parameter.py)
 busca candidatos a `paramId` en las definiciones de ecCodes instaladas.
 Confirme la equivalencia con un mensaje real, incluyendo la versión de
 tabla local, la plantilla de producto, la definición vertical y el tipo

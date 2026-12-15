@@ -12,10 +12,13 @@ entrada para la animación en el flujo estandarización → animación → sitio
   archivos esperados con la fecha, el ciclo UTC y el horizonte inclusivo según
   el calendario del modelo. La conversión se detiene si falta un archivo
   esperado. [Características de los datos GRIB2](../docs/standardize/grib2-description.md).
-- **Reanálisis ERA5.** El adaptador prepara GRIB2 por tiempo válido a partir de
-  los pares diarios GRIB1 de presión y superficie y reutiliza el escritor
-  común. La referencia es el inicio UTC de la ventana solicitada.
-  [Preparación de ERA5](../docs/standardize/era5-grib1.md).
+- **Reanálisis ERA5.** El envío al CDS y la descarga son pasos separados
+  vinculados por `solicitudes.json`. Cada bloque de fechas debe contener
+  los GRIB1 de presión y superficie. Los bloques deben cubrir sin huecos ni
+  solapamientos la ventana que se va a convertir. El adaptador prepara un
+  GRIB2 por tiempo válido y reutiliza el escritor común. La referencia es
+  el inicio UTC de la ventana seleccionada.
+  [Envío, descarga y conversión de ERA5](../docs/standardize/era5-grib1.md).
 
 ## Contrato NetCDF
 
