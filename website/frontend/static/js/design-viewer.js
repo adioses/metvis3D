@@ -28,8 +28,10 @@ function setOptions(field, options, allLabel) {
     return;
   }
   const control = controls[field];
-  control.replaceChildren(new Option(allLabel, ""), ...options.map(option => new Option(option.title, option.value)));
-  if (!options.some(option => option.value === selection[field])) selection[field] = "";
+  const choices = options.map(option => new Option(option.title, option.value));
+  if (allLabel) choices.unshift(new Option(allLabel, ""));
+  control.replaceChildren(...choices);
+  if (!choices.some(option => option.value === selection[field])) selection[field] = choices[0]?.value ?? "";
   control.value = selection[field];
   control.disabled = options.length === 0;
 }
@@ -106,6 +108,7 @@ function updateEditorialPreviews() {
     button.append(picture, information);
     button.addEventListener("click", () => {
       selection.video = entry.id;
+      selection.source = entry.source;
       updateSelectedVideo();
     });
     previewNav.append(button);
@@ -119,11 +122,21 @@ function updateSelectedVideo() {
   const animationVideos = filteredVideos.filter(entry => entry.animation === selection.animation);
   let entry;
   if (isEditorial) {
-    // Los previews abarcan todos los modelos; sólo los filtros superiores restringen versiones.
-    if (!animationVideos.some(item => item.id === selection.video)) selection.video = animationVideos[0].id;
-    entry = animationVideos.find(item => item.id === selection.video);
-    selection.source = entry.source;
-    for (const button of previewNav.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.video === entry.id));
+    // La primera versión disponible es temporal si falta el modelo elegido en la tira.
+    entry = animationVideos.find(item => item.id === selection.video)
+      ?? animationVideos.find(item => item.source === selection.source)
+      ?? animationVideos[0];
+    selection.video = entry.id;
+    for (const button of previewNav.querySelectorAll("button")) {
+      const selected = button.dataset.video === entry.id;
+      button.setAttribute("aria-pressed", String(selected));
+      if (selected) {
+        const card = button.getBoundingClientRect();
+        const strip = previewNav.getBoundingClientRect();
+        if (card.left < strip.left) previewNav.scrollLeft += card.left - strip.left;
+        else if (card.right > strip.right) previewNav.scrollLeft += card.right - strip.right;
+      }
+    }
   } else {
     const sources = fieldOptions(animationVideos, "source");
     if (!sources.some(source => source.value === selection.source)) selection.source = sources[0].value;
@@ -226,7 +239,7 @@ function updateAnimations() {
 function updateLibrary() {
   // Colección y filtros meteorológicos delimitan primero los productos disponibles.
   const collectionVideos = videos.filter(entry => entry.collection === selection.collection);
-  const dateFilter = filterByDate(collectionVideos, selection, setOptions);
+  const dateFilter = filterByDate(collectionVideos, selection, setOptions, {allowAllDates: !isEditorial});
   let entries = dateFilter.entries;
   const cycles = [...new Set(entries.map(entry => entry.cycle))].sort();
   setOptions("cycle", cycles.map(value => ({value, title: `${value}:00 UTC`})), "Todos los ciclos");
@@ -312,7 +325,8 @@ async function loadLibrary() {
         if (selection.collection === collection) return;
         selection.collection = collection;
         selection.date = dateFilterValue(videos.find(entry => entry.collection === collection));
-        selection.cycle = selection.scene = selection.software = selection.animation = selection.source = selection.video = "";
+        selection.cycle = selection.scene = selection.software = selection.animation = selection.video = "";
+        if (!isEditorial) selection.source = "";
         updateLibrary();
       });
       collectionNav.append(button);
@@ -323,7 +337,8 @@ async function loadLibrary() {
     if (requestedVideo) {
       const entry = videos.find(entry => entry.id === requestedVideo);
       if (entry) {
-        for (const field of ["collection", "cycle", "scene", "software", "animation", "source"]) selection[field] = entry[field];
+        for (const field of ["collection", "cycle", "scene", "software", "animation"]) selection[field] = entry[field];
+        if (!isEditorial) selection.source = entry.source;
         selection.date = dateFilterValue(entry);
         selection.video = entry.id;
       } else {

@@ -10,7 +10,7 @@ export function dateFilterValue(entry) {
   return entry.collection === "historical" && !entry.event_name ? unassignedEvent : entry.date;
 }
 
-export function filterByDate(entries, selection, setOptions) {
+export function filterByDate(entries, selection, setOptions, {allowAllDates = true} = {}) {
   const historical = selection.collection === "historical";
   const allLabel = historical ? "Todos los eventos" : "Todas las fechas";
   if (dateLabel) dateLabel.textContent = historical ? "Evento" : referenceLabel;
@@ -27,7 +27,7 @@ export function filterByDate(entries, selection, setOptions) {
     .sort().reverse()
     .map(value => ({value, title: titles.get(value)}));
   if (titles.has(unassignedEvent)) options.push({value: unassignedEvent, title: unassignedLabel});
-  setOptions("date", options, allLabel);
+  setOptions("date", options, historical || allowAllDates ? allLabel : "");
 
   const value = selection.date;
   return {
