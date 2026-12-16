@@ -5,6 +5,12 @@ historical_events: config/historical_events.yaml
 collections:
   recent: Fechas recientes
   historical: Eventos históricos
+# Orden y etiquetas de los filtros visibles del Editorial.
+# Para mostrar ciclos, añadir: cycle: Ciclo UTC
+editorial_filters:
+  date: Fecha (UTC)
+  scene: Escena
+  software: Herramienta
 server:
   # Escuchar en la workstation para permitir la comprobación desde la red interna.
   host: 0.0.0.0

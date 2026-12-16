@@ -292,10 +292,6 @@ async function loadLibrary() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `No se pudo leer el catálogo: HTTP ${response.status}.`);
     videos = data.videos;
-    if (isEditorial) {
-      const animationTexts = JSON.parse(document.querySelector("#editorial-settings").textContent);
-      for (const entry of videos) entry.animation_info = {...entry.animation_info, ...animationTexts[entry.animation]};
-    }
     // La referencia más reciente y los órdenes del YAML definen la selección inicial.
     videos.sort((a, b) => {
       if (a.reference !== b.reference) return b.reference.localeCompare(a.reference);

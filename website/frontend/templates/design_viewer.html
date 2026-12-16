@@ -2,7 +2,6 @@
 {% block title %}{% if design == 'editorial' %}Diseño editorial{% else %}Diseño panorámico{% endif %}{% endblock %}
 {% block scripts %}
   <script id="website-settings" type="application/json">{{ {'catalog_url': url_for('website.videos'), 'playback': settings.playback}|tojson }}</script>
-  {% if design == 'editorial' %}<script id="editorial-settings" type="application/json">{{ editorial_animations|tojson }}</script>{% endif %}
   <script type="module" src="{{ url_for('static', filename='js/design-viewer.js') }}"></script>
 {% endblock %}
 {% block collections %}<nav id="collections" class="collections" aria-label="Colecciones"></nav>{% endblock %}

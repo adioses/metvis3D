@@ -33,10 +33,14 @@ def website_path(value):
 
 
 def read_website_config(config_path=None):
+    default_config_path = website_path("config/website.yaml")
     config_path = website_path(config_path or os.environ.get(
-        "METVIS3D_WEBSITE_CONFIG", "config/website.yaml"
+        "METVIS3D_WEBSITE_CONFIG", default_config_path
     ))
     settings = read_yaml(config_path)
+    # Las configuraciones externas anteriores usaban los filtros del proyecto.
+    if config_path != default_config_path and "editorial_filters" not in settings:
+        settings["editorial_filters"] = read_yaml(default_config_path)["editorial_filters"]
     settings["video_root"] = website_path(settings["video_root"])
     settings["catalog"] = website_path(settings["catalog"])
     settings["historical_events"] = website_path(settings.get("historical_events", "config/historical_events.yaml"))

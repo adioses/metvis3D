@@ -9,7 +9,7 @@ from flask import Blueprint, Flask, abort, jsonify, render_template, request, se
 from werkzeug.exceptions import HTTPException
 
 from catalog import (WEBSITE_ROOT, collection_directory, collection_file, parse_video_name,
-                     read_catalog, read_website_config, read_yaml)
+                     read_catalog, read_website_config)
 
 VIDEO_UNAVAILABLE = "Este video ya no está disponible. Actualiza la página para consultar los videos disponibles."
 
@@ -33,10 +33,8 @@ def create_app(config_path=None):
 
     @routes.get("/disenos/editorial")
     def editorial_design():
-        design_settings = read_yaml(WEBSITE_ROOT / "config/designs.yaml")
         return render_template("design_viewer.html", settings=settings, design="editorial",
-                               editorial_filters=design_settings["editorial_filters"],
-                               editorial_animations=design_settings["editorial_animations"])
+                               editorial_filters=settings["editorial_filters"])
 
     @routes.get("/disenos/panoramico")
     def panoramic_design():
