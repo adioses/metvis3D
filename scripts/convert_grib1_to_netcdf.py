@@ -1,4 +1,15 @@
-"""Convierte una ventana de ERA5 desde bloques GRIB1 de presión y superficie."""
+"""Convierte una ventana de ERA5 desde bloques GRIB1 de presión y superficie.
+
+Uso:
+    python scripts/convert_grib1_to_netcdf.py \
+        --input-directory data/raw/ERA5/yaku
+
+    Convertir solo determinadas horas indicando fecha y hora de inicio
+    python scripts/convert_grib1_to_netcdf.py \
+        --input-directory data/raw/ERA5/ \
+        --date 20230304 --init-hour 00 --forecast-hours 120 \
+        --output-directory data/standardized/
+"""
 
 from __future__ import annotations
 

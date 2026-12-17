@@ -34,3 +34,4 @@ selected_variables:
   vgrd10m: {source: sl, param_id: 166, short_name: "10v", cds_name: 10m_v_component_of_wind}
   tmp2m:   {source: sl, param_id: 167, short_name: "2t", cds_name: 2m_temperature}
   apcpsfc: {source: sl, param_id: 228, short_name: tp, cds_name: total_precipitation}
+  sstsfc:  {source: sl, param_id: 34, short_name: sst, cds_name: sea_surface_temperature}

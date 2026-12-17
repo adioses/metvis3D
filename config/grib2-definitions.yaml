@@ -39,6 +39,12 @@ remappings:
       long_name: "Fraction of cloud cover"
       factor: 100
       offset: 0
+    "10-3-0":
+      name: SST
+      units: degree Celsius
+      long_name: "Sea surface temperature"
+      factor: 1
+      offset: -273.15
   ecmwf:
     "0-6-192":
       name: TCDC
