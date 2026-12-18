@@ -16,6 +16,7 @@ from .colour_bands import assign_fill_limits, encode_met3d_rgb_colour, read_colo
 
 NATIVE_DIRECTORY = Path(__file__).resolve().parent
 DATASET_NAME = "standardized_data"
+STREAMLINES_DATASET = "streamlines"
 
 
 def qt_bytes(value: bytes) -> str:
@@ -282,8 +283,13 @@ def prepare_surface_shading(shading: dict, description: str) -> dict:
 
 def fit_camera(camera: dict, area: dict, pressure: dict, output: dict) -> dict:
     """Centra la cámara y encuadra el volumen proyectado conservando sus ejes."""
+    projection = camera.get("projection", "perspective")
+    if projection not in ("perspective", "orthographic"):
+        raise ValueError(f"Proyección de cámara desconocida: {projection}.")
     if camera["framing"] == "fixed":
         return {**camera, "far_plane": 500}
+    if projection == "orthographic":
+        raise ValueError("La cámara ortográfica requiere framing: fixed.")
     if camera["framing"] != "adaptive":
         raise ValueError(f"Encuadre desconocido: {camera['framing']}. Use adaptive o fixed.")
 
@@ -311,16 +317,8 @@ def fit_camera(camera: dict, area: dict, pressure: dict, output: dict) -> dict:
     return {**camera, "origin": origin, "far_plane": max(500, 2 * distance)}
 
 
-def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
-                metadata: dict, valid_times: list[datetime], step_seconds: int,
-                for_render: bool) -> list[Path]:
-    """Genera cajas, actores, fuentes de datos y sesión a partir de los YAML."""
-    templates = Environment(
-        loader=FileSystemLoader(NATIVE_DIRECTORY), undefined=StrictUndefined,
-        trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True,
-    )
-    templates.filters["qcolour"] = qt_colour
-    domain = animation.get("domain")
+def resolve_area(domain: str, scene: dict, metadata: dict) -> dict:
+    """Resuelve el dominio común de los actores y la preparación del viento."""
     if domain == "intersection":
         scene_area, netcdf_area = scene["area"], metadata["area"]
         area = {
@@ -339,6 +337,62 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
     if width <= 0 or height <= 0:
         raise ValueError(f"{metadata['description']}: el dominio {domain} de la escena {scene['name']} "
                          "no tiene extensión horizontal positiva.")
+    return area
+
+
+def surface_contour_labels(netcdf_file: Path, actor: dict, area: dict, contour_levels: list[float]) -> list[dict]:
+    """Selecciona posiciones interiores sobre las isolíneas del fotograma."""
+    from contourpy import contour_generator
+    from netCDF4 import Dataset
+
+    with Dataset(netcdf_file) as source:
+        longitude = np.asarray(source["longitude"][:])
+        latitude = np.asarray(source["latitude"][:])
+        lon_order, lat_order = np.argsort(longitude), np.argsort(latitude)
+        values = source[actor["variable"]["field"]][0][np.ix_(lat_order, lon_order)]
+    contours = contour_generator(x=longitude[lon_order], y=latitude[lat_order], z=values, corner_mask=False)
+    west, south, east, north = (area[key] for key in ("west", "south", "east", "north"))
+    origin = np.array([west, south])
+    extent = np.array([east-west, north-south])
+    paths = []
+    for value in contour_levels:
+        for line in contours.lines(value):
+            if len(line) >= 12:
+                length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
+                closed = np.allclose(line[0], line[-1])
+                paths.append((closed, length, value, line))
+    labels = []
+    occupied = []
+    # Los contornos cerrados ayudan a localizar los centros de presión.
+    for _, _, value, line in sorted(paths, key=lambda row: row[:2], reverse=True):
+        for fraction in (.50, .33, .67, .20, .80):
+            point = line[round(fraction*(len(line)-1))]
+            position = (point-origin)/extent
+            if np.any(position < .065) or np.any(position > .935):
+                continue
+            if any(np.linalg.norm((position-other)/[.075, .085]) < 1 for other in occupied):
+                continue
+            coordinates = struct.pack(">I3f", 84, *point, actor["display_pressure_hpa"]-.1)
+            labels.append({"text": f"{value:g}", "position": f"@Variant({qt_bytes(coordinates)})"})
+            occupied.append(position)
+            break
+        if len(labels) >= actor.get("label_limit", 13):
+            break
+    return labels
+
+
+def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
+                metadata: dict, valid_times: list[datetime], step_seconds: int,
+                for_render: bool) -> list[Path]:
+    """Genera cajas, actores, fuentes de datos y sesión a partir de los YAML."""
+    templates = Environment(
+        loader=FileSystemLoader(NATIVE_DIRECTORY), undefined=StrictUndefined,
+        trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True,
+    )
+    templates.filters["qcolour"] = qt_colour
+    domain = animation.get("domain")
+    area = resolve_area(domain, scene, metadata)
+    width, height = area["east"] - area["west"], area["north"] - area["south"]
     print(f"Dominio {domain}: O={area['west']:.4f} S={area['south']:.4f} "
           f"E={area['east']:.4f} N={area['north']:.4f}.", flush=True)
     rectangle = qt_bytes(struct.pack(">I4d", 20, area["west"], area["south"], width, height))
@@ -359,6 +413,8 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
         "scene": scene, "camera": camera, "boxes": boxes, "area_variant": area_variant,
         "dataset_name": DATASET_NAME, "netcdf_directory": netcdf_file.parent,
         "netcdf_filename": netcdf_file.name, "output": animation["output"],
+        "streamlines_directory": metadata.get("streamlines_directory"),
+        "streamlines_dataset_name": STREAMLINES_DATASET,
         "frames_directory": frames_directory, "session_file": session_file,
         "bounding_boxes_file": boxes_file, "for_render": for_render,
         "reference_time": qt_time(metadata["reference"]),
@@ -431,6 +487,41 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
             if note := actor.get("accumulation_note"):
                 native_actors.append(("accumulation_note", f"{index:02d}_accumulation_note",
                                       prepare_accumulation_note(note, metadata["reference"])))
+        elif actor_type == "surface_contours":
+            minimum, maximum, step = (float(actor[key]) for key in ("min", "max", "step"))
+            if not all(map(isfinite, (minimum, maximum, step))) or not (minimum <= maximum and step > 0):
+                raise ValueError(f"Contornos de {actor['field']}: se requiere min <= max y step positivo.")
+            if not scene["view_pressure"]["top_hpa"] <= actor["display_pressure_hpa"] <= scene["view_pressure"]["bottom_hpa"]:
+                raise ValueError(f"Contornos de {actor['field']}: el plano gráfico queda fuera de la escena.")
+            count = int(np.floor((maximum-minimum)/step + 1e-9)) + 1
+            levels = [minimum+i*step for i in range(count)]
+            actor["line_levels"] = ", ".join(f"{level:.12g}" for level in levels)
+            actor["variable"] = qt_actor_variable(metadata["surface_contour_fields"][actor["name"]], "surface")
+            if actor.get("labels") and len(valid_times) == 1:
+                labels = surface_contour_labels(netcdf_file, actor, area, levels)
+                if labels:
+                    native_actors.append(("surface_contour_labels", f"{index:02d}_contour_labels",
+                                          {**actor, "labels": labels}))
+            actor["edge_labels"] = actor.get("labels", False) and len(valid_times) > 1
+        elif actor_type == "precomputed_streamlines":
+            colour = actor["vorticity_colourbar"]
+            limit = colour["limit_1e5_s1"]
+            if not isfinite(limit) or limit <= 0 or len(colour["colours"]) != 3:
+                raise ValueError(f"{actor['name']}: la vorticidad requiere un límite positivo y tres colores.")
+            colourbar_name = f"{actor['name']} − Vorticidad relativa"
+            actor["colourbar_name"] = colourbar_name
+            nodes = [
+                {"position": position, "xyz": encode_met3d_rgb_colour(colour["colours"][i])}
+                for position, i in ((0, 0), (1, 2), (.5, 1))
+            ]
+            colourbars.append({
+                "colourbar_name": colourbar_name, "label": "Vorticidad relativa (10⁻⁵ s⁻¹)",
+                "colour_nodes": nodes, "opacity": 1.0, "orientation": 1,
+                "extend_above_max": True, "extend_below_min": True,
+                "minimum_data": -limit, "maximum_data": limit, "value_scale": 1.,
+                "colour_steps": 256, "label_size": 15, "tick_labels": 3, "tick_marks": 5,
+                "colourbar_rectangle": qt_legend_rectangle(colour["position"], colourbar_name),
+            })
         elif actor_type == "wind_particles":
             prepare_wind_particles(actor, boxes, area, metadata, step_seconds, scene["view_pressure"])
         elif actor_type == "horizontal_section":
@@ -482,6 +573,10 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
             position = actor["position"]
             encoded_position = qt_bytes(struct.pack(">I2d", 26, position["x"], position["y"]))
             actor["position_variant"] = f"@Variant({encoded_position})"
+            if footer := actor.get("footer"):
+                point = footer["position"]
+                encoded_footer = qt_bytes(struct.pack(">I2d", 26, point["x"], point["y"]))
+                actor["footer_position"] = f"@Variant({encoded_footer})"
         elif actor_type not in ("basemap", "volume_frame"):
             raise ValueError(f"Tipo de actor Met.3D desconocido: {actor_type}.")
         native_actors.extend(
@@ -507,6 +602,9 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
     if for_render:
         batch_template = templates.get_template("templates/batch_mode.batch.conf.j2")
         (runtime / "batch_mode.batch.conf").write_text(batch_template.render(context), encoding="utf-8")
+    if context["streamlines_directory"] is not None:
+        template = templates.get_template("templates/trajectories.dataset.conf.j2")
+        (runtime / "trajectories.dataset.conf").write_text(template.render(context), encoding="utf-8")
     if surface_layers:
         shader = templates.get_template("templates/surface_colours.glsl.j2")
         (runtime / "surface_colours.glsl").write_text(shader.render(layers=surface_layers), encoding="utf-8")

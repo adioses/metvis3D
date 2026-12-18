@@ -19,8 +19,9 @@ from PIL import Image
 import yaml
 
 from .horizontal import select_section_levels
-from .native import volume_fields, write_scene
-from .netcdf import prepare_visualization_data, read_native_times, write_forecast_window
+from .native import resolve_area, volume_fields, write_scene
+from .netcdf import prepare_visualization_data, read_native_times, terrain_on_grid, write_forecast_window
+from .streamlines import WIND_UNITS, prepare_streamlines
 from .surface import prepare_surface_resources
 
 
@@ -42,6 +43,8 @@ def read_run(netcdf_file: Path, actors: list[dict], *, precipitation_field: str 
         visualization_fields = {}
         shading_fields = {}
         filled_contour_fields = {}
+        surface_contour_fields = {}
+        surface_contours = {}
         offset_fields = {}
         for index, actor in enumerate(actors, 1):
             if actor["type"] == "surface_topography":
@@ -106,6 +109,33 @@ def read_run(netcdf_file: Path, actors: list[dict], *, precipitation_field: str 
                                          f"de {field_name} y unidades Pa o hPa.")
                     visualization_fields[topography] = {"units": geometry_units, "mask_below_surface": False}
                 continue
+            elif actor["type"] == "surface_contours":
+                name, field_name = actor["name"], actor["field"]
+                if name in surface_contour_fields or field_name not in dataset.variables:
+                    raise ValueError(f"{description}: hay un actor de contornos repetido ({name}) o falta {field_name}.")
+                field = dataset[field_name]
+                units = getattr(field, "units", "")
+                output_units = actor.get("units", units)
+                if (field.dimensions != ("time", "latitude", "longitude") or not units
+                        or (units != output_units and (units, output_units) != ("Pa", "hPa"))):
+                    raise ValueError(f"{description}: {field_name} requiere un campo de superficie y unidades compatibles con {output_units}.")
+                visualization_fields[field_name] = {"units": units, "mask_below_surface": False}
+                prepared_name = f"{field_name}_surface_contours_{index}"
+                surface_contour_fields[name] = prepared_name
+                surface_contours[prepared_name] = {"source": field_name, "units": output_units,
+                                                    "scale": 1. if units == output_units else .01,
+                                                    "ocean_only": actor.get("ocean_only", False)}
+                continue
+            elif actor["type"] == "precomputed_streamlines":
+                if "lev" not in dataset.variables or getattr(dataset["lev"], "units", "") not in ("millibars", "hPa"):
+                    raise ValueError(f"{description}: las corrientes requieren niveles isobáricos en hPa.")
+                for key, units in WIND_UNITS.items():
+                    name = actor[key]
+                    dimensions = ("time", "latitude", "longitude") if key == "surface_pressure" else ("time", "lev", "latitude", "longitude")
+                    if (name not in dataset.variables or dataset[name].dimensions != dimensions
+                            or getattr(dataset[name], "units", "") != units):
+                        raise ValueError(f"{description}: las corrientes requieren {name} con dimensiones {dimensions} y unidades {units}.")
+                continue
             elif actor["type"] == "wind_particles":
                 required_fields = [actor[component] for component in ("wind_u", "wind_v", "wind_omega")]
                 for field, units in zip(required_fields, ("m/s", "m/s", "Pa/s")):
@@ -146,6 +176,7 @@ def read_run(netcdf_file: Path, actors: list[dict], *, precipitation_field: str 
             "description": description, "visualization_fields": visualization_fields,
             "shading_fields": shading_fields,
             "filled_contour_fields": filled_contour_fields, "offset_fields": offset_fields,
+            "surface_contour_fields": surface_contour_fields, "surface_contours": surface_contours,
             "area": {
                 "west": float(longitude.min()), "east": float(longitude.max()),
                 "south": float(latitude.min()), "north": float(latitude.max()),
@@ -165,7 +196,8 @@ def lock_directory(directory: Path):
 
 
 def prepare_run_data(netcdf_file: Path, runtime: Path, metadata: dict,
-                     preparation: dict, reuse_temporal: bool) -> Path:
+                     preparation: dict, reuse_temporal: bool, terrain=None,
+                     terrain_file: Path | None = None, terrain_area: dict | None = None) -> Path:
     """Valida el NetCDF anterior o da nombre definitivo al nuevo después del cierre."""
     visualization_file = runtime / "visualization.nc"
     preparing = visualization_file if reuse_temporal else runtime / "visualization-preparing.nc"
@@ -174,7 +206,9 @@ def prepare_run_data(netcdf_file: Path, runtime: Path, metadata: dict,
     prepare_visualization_data(netcdf_file, preparing, preparation["variables"],
                                metadata["valid_times"], preparation["surface_pressure"], reuse_temporal,
                                offset_fields=preparation.get("offset_fields"),
-                               precipitation=preparation.get("precipitation"))
+                               precipitation=preparation.get("precipitation"),
+                               surface_contours=metadata["surface_contours"], terrain=terrain,
+                               terrain_file=terrain_file, terrain_area=terrain_area)
     if not reuse_temporal:
         preparing.replace(visualization_file)
     return visualization_file
@@ -222,6 +256,46 @@ def deliver_products(products: list[tuple[Path, Path]]) -> None:
             staged.replace(destination)
 
 
+def capture_scene(runtime, netcdf_file, scene, animation, metadata, valid_times, step_seconds, mode, diagnostics):
+    """Abre una sesión nativa o captura los plazos de la escena."""
+    actor_files = write_scene(runtime, netcdf_file, scene, animation, metadata, valid_times,
+                              step_seconds, mode != "open")
+    executable = shutil.which("Met3D")
+    if executable is None:
+        raise RuntimeError("Met.3D no está en el PATH del ambiente activo.")
+    environment = {**os.environ, "XDG_CONFIG_HOME": str(runtime / "config")}
+    installed_resources = Path(executable).resolve().parent.parent / "share" / "met3d"
+    if not environment.get("MET3D_BASE") and installed_resources.is_dir():
+        environment["MET3D_BASE"] = str(installed_resources)
+    surface_colours = runtime / "surface_colours.glsl"
+    if surface_colours.is_file():
+        met3d_home = Path(environment.get("MET3D_HOME") or installed_resources)
+        environment["MET3D_HOME"] = str(prepare_surface_resources(met3d_home, surface_colours))
+    datasets = [runtime / "dataset.dataset.conf"]
+    if metadata.get("streamlines_directory") is not None:
+        datasets.append(runtime / "trajectories.dataset.conf")
+    command = [executable, "--datasets", ";".join(map(str, datasets)),
+               "--actors", ";".join(map(str, actor_files))]
+    if mode != "open":
+        command.extend(["--batch", str(runtime / "batch_mode.batch.conf")])
+        environment["QT_QPA_PLATFORM"] = "xcb"
+        command = [
+            "xvfb-run", "-a",
+            "--server-args=-screen 0 1920x1080x24 +extension GLX +render -noreset",
+            *command,
+        ]
+    print(f"Met.3D: {'apertura de la sesión' if mode == 'open' else 'captura de'} "
+          f"{valid_times[0]:%Y-%m-%d %H:%M UTC}.", flush=True)
+    run_command(command, diagnostics, environment)
+    log = diagnostics[-1]
+    if surface_colours.is_file() and re.search(r"\(ERROR\)[^\n]*surface_topography\.fx\.glsl", log):
+        raise RuntimeError("Met.3D informó un error en el shader de topografía. Revise el diagnóstico.")
+    if metadata.get("streamlines_directory") is not None and mode != "open":
+        for valid_time in valid_times:
+            if not re.search(r"Reading trajectories[^\n]*VT=" + valid_time.strftime("%Y-%m-%dT%H:%M:%S"), log):
+                raise RuntimeError(f"Met.3D no cargó las corrientes de {valid_time:%Y-%m-%d %H:%M UTC}.")
+
+
 def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
                   mode: str, frame_hour: float | None, keep_temporal: bool,
                   reuse_temporal: bool) -> int:
@@ -230,6 +304,7 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
     stage = "lectura del YAML de animación"
     output_directory = None
     runtime = None
+    runtime_lock = None
     video_name = f"{config_file.stem}_{netcdf_file.stem}.mp4"
     diagnostics = []
 
@@ -245,12 +320,16 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
         stage = "lectura del YAML de escena"
         scene_file = project_root / animation["scene"]
         scene = yaml.safe_load(scene_file.read_text(encoding="utf-8"))
+        scene["appearance"].update(animation.get("appearance", {}))
 
         stage = "lectura de la corrida NetCDF"
         preparation = animation.get("data_preparation")
         precipitation = (preparation or {}).get("precipitation")
         precipitation_field = precipitation["field"] if precipitation is not None else None
         metadata = read_run(netcdf_file, animation["actors"], precipitation_field=precipitation_field)
+        streamline_actors = [actor for actor in animation["actors"] if actor["type"] == "precomputed_streamlines"]
+        if len(streamline_actors) > 1:
+            raise ValueError(f"{metadata['description']}: la receta admite un solo actor de corrientes precalculadas.")
         identifiers = (animation["name"], scene["name"], metadata["center"], metadata["model"])
         if any(not re.fullmatch(r"[a-zA-Z0-9_-]+", name) for name in identifiers):
             raise ValueError("La animación, escena, centro y modelo requieren identificadores de letras, números, guion o guion bajo.")
@@ -270,7 +349,7 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
         if preparation is None:
             if any(field["mask_below_surface"] for field in metadata["visualization_fields"].values()):
                 raise ValueError(f"{metadata['description']}: las partículas requieren data_preparation para aplicar la máscara.")
-            if metadata["offset_fields"]:
+            if metadata["offset_fields"] or metadata["surface_contours"]:
                 preparation = {"surface_pressure": None, "variables": {}}
         if preparation is not None:
             preparation = {
@@ -318,9 +397,20 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
             requested_time = matching_times[0]
             # El batch captura desde el inicio de la ventana hasta el plazo solicitado.
             valid_times = valid_times[:valid_times.index(requested_time) + 1]
+            if streamline_actors or metadata["surface_contours"]:
+                # El cálculo del caso comparte el banco, pero sólo exporta el plazo solicitado.
+                valid_times = metadata["valid_times"] = [requested_time]
 
         stage = "preparación de la carpeta de trabajo"
         runtime = project_root / ".runtime" / runtime_name
+        if streamline_actors or metadata["surface_contours"]:
+            # Un mismo caso comparte el NetCDF temporal y el directorio de capturas.
+            runtime.parent.mkdir(parents=True, exist_ok=True)
+            runtime_lock = runtime.with_suffix(".lock").open("a")
+            try:
+                fcntl.flock(runtime_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise RuntimeError(f"{runtime_name}: ya hay una ejecución trabajando en el mismo caso.") from error
         if runtime.is_symlink():
             raise ValueError(f"La carpeta de trabajo {runtime} es un enlace simbólico.")
         if not reuse_temporal:
@@ -329,9 +419,18 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
             runtime.mkdir(parents=True)
 
         stage = "preparación de datos de visualización"
+        terrain = terrain_file = terrain_area = None
+        if streamline_actors or any(layer["ocean_only"] for layer in metadata["surface_contours"].values()):
+            if not (preparation or {}).get("terrain_file"):
+                raise ValueError(f"{metadata['description']}: declare data_preparation.terrain_file para la máscara de terreno.")
+            terrain_file = project_root / preparation["terrain_file"]
+            terrain_area = resolve_area(animation.get("domain"), scene, metadata)
+            with Dataset(netcdf_file) as source:
+                terrain = terrain_on_grid(terrain_file, source["longitude"][:], source["latitude"][:], terrain_area)
         visualization_file = netcdf_file
         if preparation is not None:
-            visualization_file = prepare_run_data(netcdf_file, runtime, metadata, preparation, reuse_temporal)
+            visualization_file = prepare_run_data(netcdf_file, runtime, metadata, preparation, reuse_temporal,
+                                                  terrain, terrain_file, terrain_area)
 
         if reuse_temporal:
             # Validar el NetCDF antes de reemplazar los fotogramas y la sesión anteriores.
@@ -354,40 +453,35 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
             write_forecast_window(netcdf_file, visualization_file, source_times.index(valid_times[0]),
                                   source_times.index(metadata["valid_times"][-1]))
 
-        stage = "preparación de sesión y actores"
-        actor_files = write_scene(runtime, visualization_file, scene, animation, metadata, valid_times,
-                                  step_seconds, mode != "open")
-
-        stage = "apertura de Met.3D" if mode == "open" else "captura de fotogramas con Met.3D"
-        executable = shutil.which("Met3D")
-        if executable is None:
-            raise RuntimeError("Met3D no está en el PATH del ambiente activo.")
-        environment = {**os.environ, "XDG_CONFIG_HOME": str(runtime / "config")}
-        installed_resources = Path(executable).resolve().parent.parent / "share" / "met3d"
-        if not environment.get("MET3D_BASE") and installed_resources.is_dir():
-            environment["MET3D_BASE"] = str(installed_resources)
-        surface_colours = runtime / "surface_colours.glsl"
-        if surface_colours.is_file():
-            stage = "preparación del sombreado sobre la topografía"
-            met3d_home = Path(environment.get("MET3D_HOME") or installed_resources)
-            resources = prepare_surface_resources(met3d_home, surface_colours)
-            environment["MET3D_HOME"] = str(resources)
-            stage = "apertura de Met.3D" if mode == "open" else "captura de fotogramas con Met.3D"
-        command = [executable, "--datasets", str(runtime / "dataset.dataset.conf"),
-                   "--actors", ";".join(map(str, actor_files))]
-        if mode != "open":
-            command.extend(["--batch", str(runtime / "batch_mode.batch.conf")])
-            # Qt debe usar el servidor X virtual incluso en una sesión Wayland.
-            environment["QT_QPA_PLATFORM"] = "xcb"
-            command = [
-                "xvfb-run", "-a",
-                "--server-args=-screen 0 1920x1080x24 +extension GLX +render -noreset",
-                *command,
-            ]
-        print(f"Met.3D: {stage}.", flush=True)
-        run_command(command, diagnostics, environment)
-        if surface_colours.is_file() and re.search(r"\(ERROR\)[^\n]*surface_topography\.fx\.glsl", diagnostics[-1]):
-            raise RuntimeError("Met.3D informó un error en el shader de topografía. Revise el diagnóstico.")
+        if streamline_actors:
+            stage = "cálculo de líneas de corriente instantáneas"
+            directory = runtime / "streamlines"
+            prepare_streamlines(netcdf_file, directory, streamline_actors[0], terrain_area, terrain,
+                                source_times, valid_times, metadata["reference"])
+            metadata["streamlines_directory"] = directory
+        stage = "captura de Met.3D"
+        labelled_contours = any(actor["type"] == "surface_contours" and actor.get("labels")
+                                for actor in animation["actors"])
+        # El actor de texto geográfico recibe los rótulos de un plazo. Las dos
+        # fuentes y el resto de la escena se cargan juntos para cada captura.
+        capture_individually = mode != "open" and labelled_contours and len(valid_times) > 1
+        if capture_individually:
+            frames_directory = runtime / "frames"
+            frames_directory.mkdir()
+            for index, valid_time in enumerate(valid_times):
+                capture = runtime / f"frame-{valid_time:%Y%m%dT%H%M%SZ}"
+                capture.mkdir()
+                frame_data = capture / "visualization.nc"
+                write_forecast_window(visualization_file, frame_data, index, index)
+                capture_scene(capture, frame_data, scene, animation, metadata, [valid_time],
+                              step_seconds, mode, diagnostics)
+                frame, = verify_frames(capture / "frames", [valid_time], output)
+                frame.replace(frames_directory / f"frame-FN{index:05d}-{valid_time:%Y-%m-%dT%H%M%SZ}.png")
+                if not keep_temporal:
+                    shutil.rmtree(capture)
+        else:
+            capture_scene(runtime, visualization_file, scene, animation, metadata, valid_times,
+                          step_seconds, mode, diagnostics)
 
         if mode != "open":
             stage = "comprobación de fotogramas"
@@ -451,4 +545,7 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
                 return 130 if isinstance(error, KeyboardInterrupt) else 1
         print("\n".join(details), file=sys.stderr)
         return 130 if isinstance(error, KeyboardInterrupt) else 1
+    finally:
+        if runtime_lock is not None:
+            runtime_lock.close()
     return 0

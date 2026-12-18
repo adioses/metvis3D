@@ -19,7 +19,7 @@ properties\actor_variables\{{ shading.variable.group }}\transfer_function={{ sha
 properties\actor_variables\{{ shading.variable.group }}\use_transfer_function=true
 {% endif %}
 properties\actor_enabled=true
-properties\basemap_saturation=0.3
+properties\basemap_saturation={{ actor.get('basemap_saturation', 0.3) }}
 properties\border_lines\enabled={{ (geographic_lines is not none) | lower }}
 properties\bounding_box=1
 properties\coast_lines\enabled={{ (geographic_lines is not none) | lower }}

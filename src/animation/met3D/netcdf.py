@@ -53,6 +53,45 @@ def pressure_level_mask(
     )
 
 
+def terrain_on_grid(path: Path, longitude: np.ndarray, latitude: np.ndarray, area: dict) -> np.ndarray:
+    """Muestrea el relieve ETOPO en los centros de la malla meteorológica."""
+    from osgeo import gdal
+
+    columns = (longitude >= area["west"]) & (longitude <= area["east"])
+    rows = (latitude >= area["south"]) & (latitude <= area["north"])
+    if not columns.any() or not rows.any():
+        raise ValueError(f"{path}: ningún punto de la malla cae dentro del dominio {area}.")
+    with gdal.ExceptionMgr(useExceptions=True):
+        with gdal.Open(str(path)) as raster:
+            west, dx, rotation_x, north, rotation_y, dy = raster.GetGeoTransform()
+            crs = raster.GetSpatialRef()
+            if crs is not None:
+                crs.StripVertical()
+            if (crs is None or not crs.IsGeographic() or crs.GetName() != "WGS 84"
+                    or rotation_x or rotation_y or dx <= 0 or dy >= 0):
+                raise ValueError(f"{path}: el relieve requiere una malla geográfica WGS 84 sin rotación.")
+            x = (longitude[columns].astype(float)-west)/dx-.5
+            y = (latitude[rows].astype(float)-north)/dy-.5
+            i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+            x0, x1, y0, y1 = i.min(), i.max()+1, j.min(), j.max()+1
+            if x0 < 0 or y0 < 0 or x1 >= raster.RasterXSize or y1 >= raster.RasterYSize:
+                raise ValueError(f"{path}: el relieve no cubre la malla del NetCDF.")
+            band = raster.GetRasterBand(1)
+            elevations = band.ReadAsArray(x0, y0, x1-x0+1, y1-y0+1)
+            nodata = band.GetNoDataValue()
+            i, j = i-x0, j-y0
+            corners = np.stack((elevations[np.ix_(j, i)], elevations[np.ix_(j, i+1)],
+                                elevations[np.ix_(j+1, i)], elevations[np.ix_(j+1, i+1)]))
+            if not np.isfinite(corners).all() or np.any(corners == nodata):
+                raise ValueError(f"{path}: el relieve contiene NoData en la malla del NetCDF.")
+    fx, fy = x-np.floor(x), (y-np.floor(y))[:, None]
+    top = corners[0]*(1-fx) + corners[1]*fx
+    bottom = corners[2]*(1-fx) + corners[3]*fx
+    result = np.full((len(latitude), len(longitude)), np.nan, dtype="f4")
+    result[np.ix_(rows, columns)] = top*(1-fy) + bottom*fy
+    return result
+
+
 def precipitation_frames(
     precipitation: Variable,
     source_times: list[datetime],
@@ -93,6 +132,10 @@ def prepare_visualization_data(
     *,
     offset_fields: dict[str, dict] | None = None,
     precipitation: dict | None = None,
+    surface_contours: dict[str, dict] | None = None,
+    terrain: np.ndarray | None = None,
+    terrain_file: Path | None = None,
+    terrain_area: dict | None = None,
 ) -> Path:
     """Prepara campos, máscaras y precipitación, o valida el NetCDF reutilizable."""
 
@@ -115,6 +158,12 @@ def prepare_visualization_data(
         pressure_masks = {}
         has_pressure_fields = False
         offset_fields = offset_fields or {}
+        surface_contours = surface_contours or {}
+        for name, definition in surface_contours.items():
+            if name in source.variables or definition["source"] not in variables:
+                raise ValueError(f"{description}: el campo gráfico {name} debe tener nombre propio y un campo de origen.")
+            if definition["ocean_only"] and terrain is None:
+                raise ValueError(f"{description}: los contornos oceánicos de {name} requieren el relieve.")
         for name, definition in offset_fields.items():
             if name in source.variables or definition["source"] not in variables or not np.isfinite(definition["offset"]):
                 raise RuntimeError(f"{description}: el campo gráfico {name} requiere un nombre distinto "
@@ -186,7 +235,7 @@ def prepare_visualization_data(
         # La reutilización compara origen, selección y máscaras sin leer los volúmenes.
         source_stat = netcdf_file.stat()
         prepared_fields = {name: name for name in variables} | {
-            name: definition["source"] for name, definition in offset_fields.items()
+            name: definition["source"] for name, definition in (offset_fields | surface_contours).items()
         }
         preparation = json.dumps({
             "version": 2,
@@ -201,6 +250,9 @@ def prepare_visualization_data(
             },
             **({"offset_fields": offset_fields} if offset_fields else {}),
             **({"precipitation": precipitation} if precipitation is not None else {}),
+            **({"surface_contours": surface_contours} if surface_contours else {}),
+            **({"terrain": [str(terrain_file.resolve()), terrain_file.stat().st_mtime_ns, terrain_file.stat().st_size, terrain_area]}
+               if terrain_file is not None and surface_contours else {}),
         }, sort_keys=True)
         if reuse_netcdf:
             instruction = "Ejecute sin --reuse-temporal para generar los datos actuales."
@@ -236,7 +288,8 @@ def prepare_visualization_data(
                     for name, source_name in prepared_fields.items():
                         field, result = source[source_name], prepared[name]
                         expected_shape = (len(valid_times), *field.shape[1:])
-                        if result.dimensions != field.dimensions or result.shape != expected_shape or result.dtype != np.dtype("f4") or getattr(result, "units", None) != variables[source_name]["units"]:
+                        expected_units = surface_contours.get(name, variables[source_name])["units"]
+                        if result.dimensions != field.dimensions or result.shape != expected_shape or result.dtype != np.dtype("f4") or getattr(result, "units", None) != expected_units:
                             raise RuntimeError(f"{reuse_description}: {name} tiene dimensiones, tamaño, precisión o unidades incompatibles. {instruction}")
                         if not hasattr(result, "_FillValue") or not hasattr(result, "missing_value") or result.missing_value != result._FillValue:
                             raise RuntimeError(f"{reuse_description}: {name} requiere missing_value igual a _FillValue para que Met.3D reconozca los datos ausentes. {instruction}")
@@ -277,6 +330,9 @@ def prepare_visualization_data(
                 if name in offset_fields:
                     result.units = field.units
                     result.long_name = f"{source_name} desplazado {offset_fields[name]['offset']:g} {field.units} para el relleno gráfico"
+                elif name in surface_contours:
+                    result.units = surface_contours[name]["units"]
+                    result.long_name = f"{source_name} para contornos de superficie"
                 else:
                     result.setncatts({key: field.getncattr(key) for key in field.ncattrs() if key != "_FillValue"})
                 if name == precipitation_field:
@@ -293,6 +349,7 @@ def prepare_visualization_data(
                     reference = reference.astimezone(timezone.utc).replace(tzinfo=None)
                 rainfall_frames = precipitation_frames(source[precipitation_field], source_times, time_indexes, reference,
                                                       precipitation["source_mode"], precipitation["mode"])
+            non_ocean = (~np.isfinite(terrain) | (terrain > 0)) if terrain is not None else None
             # Calcular una sola máscara por plazo y compartirla entre los campos solicitados.
             for time_index, (source_index, valid_time) in enumerate(zip(time_indexes, valid_times)):
                 if masked_variables:
@@ -310,6 +367,12 @@ def prepare_visualization_data(
                     for offset_name, offset_definition in offset_fields.items():
                         if offset_definition["source"] == name:
                             output[offset_name][time_index] = field.astype(np.float32) - np.float32(offset_definition["offset"])
+                    for contour_name, contour in surface_contours.items():
+                        if contour["source"] == name:
+                            values = field.astype(np.float32)*np.float32(contour["scale"])
+                            if contour["ocean_only"]:
+                                values = np.ma.masked_where(non_ocean, values)
+                            output[contour_name][time_index] = values
                 print(f"Datos de {description}: {valid_time} preparados para visualización.", flush=True)
             # Registrar finalización sólo después de escribir todos los campos y tiempos.
             output.sync()

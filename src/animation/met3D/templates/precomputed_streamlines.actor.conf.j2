@@ -1,0 +1,38 @@
+; La selección meteorológica llega en el NetCDF. El actor dibuja líneas completas.
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName={{ actor.name }}
+header\NWPMultiVarActor\numVariables=0
+header\TrajectoryActor\computationPointFilterSize=0
+header\TrajectoryActor\computationPointSourceSize=0
+header\TrajectoryActor\dataSourceID={{ streamlines_dataset_name }}
+header\TrajectoryActor\sourceType=0
+header\TrajectoryActor\trajectoryFilterChainSize=0
+properties\actor_enabled=true
+properties\bounding_box=1
+properties\cast_shadows=false
+properties\receive_shadows=false
+properties\computation_source=0
+properties\data_source={{ streamlines_dataset_name }}
+properties\color_mode=2
+properties\mapped_var=relative_vorticity
+properties\transfer_function={{ actor.colourbar_name }}
+properties\ensemble_control=0
+properties\ensemble_member=0
+properties\init_time_control_index=1
+properties\trajectory_start_time_control_index=2
+properties\particle_positions_control_index=2
+properties\render_mode=0
+properties\tube_radius={{ actor.tube_radius }}
+properties\wire_frame_enabled=false
+
+[Metadata]
+actorConfigType=Trajectories
+
+[components]
+Bounding%20box\bottomPressure_hPa={{ scene.view_pressure.bottom_hpa }}
+Bounding%20box\horizontal2DCoords={{ area_variant }}
+Bounding%20box\topPressure_hPa={{ scene.view_pressure.top_hpa }}
+Bounding%20box\useBoundingBox={{ boxes[0].name }}

@@ -3,7 +3,7 @@ met3dVersion=2.0.0b11/Oct26
 
 [MActor]
 actorName=Model and valid time
-header\TextActor\num_texts=1
+header\TextActor\num_texts={{ 2 if actor.get('footer') else 1 }}
 ; El marcador t0 sigue el control de tiempo válido (índice 2).
 properties\Text%201\%25t0={{ initial_valid_time }}
 properties\Text%201\%25t0_control_index=2
@@ -21,6 +21,18 @@ properties\Text%201\coordinate_space=0
 properties\Text%201\anchor=5
 properties\Text%201\position={{ actor.position_variant }}
 properties\Text%201\enabled=true
+{% if actor.get('footer') %}
+properties\Text%202\text={{ actor.footer.text }}
+properties\Text%202\Font={{ actor.font }}
+properties\Text%202\font_size={{ actor.font_size }}
+properties\Text%202\font_colour={{ actor.font_colour | qcolour }}
+properties\Text%202\bbox_enabled=true
+properties\Text%202\bbox_colour={{ actor.background_colour | qcolour }}
+properties\Text%202\coordinate_space=0
+properties\Text%202\anchor=5
+properties\Text%202\position={{ actor.footer_position }}
+properties\Text%202\enabled=true
+{% endif %}
 properties\actor_enabled=true
 properties\wire_frame_enabled=false
 

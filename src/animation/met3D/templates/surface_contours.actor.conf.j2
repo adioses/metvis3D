@@ -1,0 +1,41 @@
+; El plano de dibujo es independiente de los valores de la isolínea.
+[FileFormat]
+met3dVersion=2.0.0b11/Oct26
+
+[MActor]
+actorName={{ actor.name }}
+header\NWPMultiVarActor\numVariables=1
+{% with variable=actor.variable, variable_index=0, contour_sets=1 %}
+{% include "templates/actor_variable.conf.j2" %}
+properties\actor_variables\{{ variable.group }}\render_mode=line contours
+properties\actor_variables\{{ variable.group }}\use_transfer_function=false
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\enabled=true
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\labels_enabled={{ actor.edge_labels | lower }}
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\levels="{{ actor.line_levels }}"
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\thickness={{ actor.get('width', 1.25) }}
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\use_transfer_function=false
+properties\actor_variables\{{ variable.group }}\contour%20set%20%231\colour={{ actor.get('colour', [44, 81, 105, 255]) | qcolour }}
+{% endwith %}
+properties\actor_enabled=true
+properties\bounding_box=1
+properties\cast_shadows=false
+properties\receive_shadows=false
+properties\elevation={{ actor.display_pressure_hpa }}
+properties\border_lines\enabled=false
+properties\coast_lines\enabled=false
+properties\graticule\enabled=false
+properties\label_properties\labels_enabled={{ actor.edge_labels | lower }}
+properties\label_properties\label_size={{ actor.get('label_size', 14) }}
+properties\label_properties\label_colour={{ actor.get('label_colour', [14, 33, 48, 255]) | qcolour }}
+properties\label_properties\bbox_colour={{ actor.get('label_background_colour', [160, 191, 207, 220]) | qcolour }}
+properties\label_properties\bounding_box=true
+properties\wire_frame_enabled=false
+
+[Metadata]
+actorConfigType=Horizontal cross-section
+
+[components]
+Bounding%20box\bottomPressure_hPa={{ scene.view_pressure.bottom_hpa }}
+Bounding%20box\horizontal2DCoords={{ area_variant }}
+Bounding%20box\topPressure_hPa={{ scene.view_pressure.top_hpa }}
+Bounding%20box\useBoundingBox={{ boxes[0].name }}

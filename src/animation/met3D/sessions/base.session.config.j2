@@ -37,7 +37,7 @@ BoundingBoxes\boundingBox\size={{ boxes | length }}
 CameraSequences\sequences\size=0
 
 ; Fuentes estables del NetCDF y de los diagnósticos calculados por Met.3D.
-DataSources={{ dataset_name }}, {{ dataset_name }} derived
+DataSources={{ dataset_name }}, {{ dataset_name }} derived{{ ", " ~ streamlines_dataset_name if streamlines_directory else "" }}
 EnsembleControls\1\EnsembleControl\data_sources={{ dataset_name }}, {{ dataset_name }} derived
 EnsembleControls\1\EnsembleControl\selected_member=0
 EnsembleControls\1\EnsembleControl\show_mean=false
@@ -65,12 +65,12 @@ MSceneViews\MSceneView_0\adjust_view_resolution=true
 MSceneViews\MSceneView_0\ambient_light_colour=@Variant(\0\0\0\x43\x1\xff\xff\xff\xff\xff\xff\xff\xff\0\0)
 MSceneViews\MSceneView_0\ambient_light_strength=0.20000000298023224
 MSceneViews\MSceneView_0\analysis_mode=false
-MSceneViews\MSceneView_0\antialiasing=false
+MSceneViews\MSceneView_0\antialiasing={{ camera.get('antialiasing', false) | lower }}
 MSceneViews\MSceneView_0\auto_rotate_camera=false
 
 ; Vista 3D: apariencia, iluminación y flecha norte.
 MSceneViews\MSceneView_0\background_colour={{ scene.appearance.background_colour | qcolour }}
-MSceneViews\MSceneView_0\camera_orthographic_view=false
+MSceneViews\MSceneView_0\camera_orthographic_view={{ (camera.get('projection') == 'orthographic') | lower }}
 MSceneViews\MSceneView_0\custom_resolution_height={{ output.height_px }}
 MSceneViews\MSceneView_0\custom_resolution_width={{ output.width_px }}
 MSceneViews\MSceneView_0\depth_test_for_labels=true
@@ -91,7 +91,7 @@ MSceneViews\MSceneView_0\oit\order_independent_transparency=true
 MSceneViews\MSceneView_0\oit\use_stochastic_oit=false
 MSceneViews\MSceneView_0\scene=Scene 1
 MSceneViews\MSceneView_0\scene_rotation_centre=@Variant(\0\0\0T\0\0\0\0\0\0\0\0\x44\x7f\0\0)
-MSceneViews\MSceneView_0\scene_view_label_enabled=true
+MSceneViews\MSceneView_0\scene_view_label_enabled={{ camera.get('scene_view_label', true) | lower }}
 MSceneViews\MSceneView_0\shadow_cascade_count=3
 MSceneViews\MSceneView_0\shadow_distance=400
 MSceneViews\MSceneView_0\shadow_map_resolution=3
