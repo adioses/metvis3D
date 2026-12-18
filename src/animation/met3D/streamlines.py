@@ -3,8 +3,10 @@
 from concurrent.futures import ProcessPoolExecutor
 from datetime import timedelta
 from functools import partial
+import json
 import multiprocessing
 from pathlib import Path
+import shutil
 
 from netCDF4 import Dataset
 import numpy as np
@@ -269,9 +271,43 @@ def write_streamlines(path, lines, reference, valid_time):
 
 
 def prepare_streamlines(netcdf_file: Path, directory: Path, actor: dict, area: dict,
-                        terrain: np.ndarray, source_times: list, valid_times: list, reference) -> None:
-    """Prepara un banco persistente y exporta las corrientes de los plazos solicitados."""
+                        terrain: np.ndarray, terrain_file: Path, source_times: list, valid_times: list,
+                        reference, reuse_temporal: bool) -> None:
+    """Reutiliza corrientes compatibles o calcula el banco y exporta los plazos solicitados."""
     settings = actor["selection"]
+    # La geometría y la vorticidad dependen de los insumos científicos, no del estilo ni del número de procesos.
+    inputs = {}
+    for kind, path in (("netcdf", netcdf_file), ("terrain", terrain_file)):
+        stat = path.stat()
+        inputs[kind] = {"path": str(path.resolve()), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+    filenames = {time: f"streamlines-{time:%Y%m%dT%H%M%SZ}.nc" for time in valid_times}
+    preparation = {
+        "version": 1, "inputs": inputs, "reference": reference.isoformat(), "area": area,
+        "fields": {key: actor[key] for key in WIND_UNITS},
+        "levels": actor["seed_pressure_levels_hpa"],
+        "selection": {key: value for key, value in settings.items() if key != "workers"},
+    }
+    manifest_name = "streamline_preparation.json"
+
+    def preparation_record(files: list[Path]) -> str:
+        """Registra una exportación completa para los plazos de esta ventana."""
+        files_info = {}
+        for path in files:
+            stat = path.stat()
+            files_info[path.name] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+        return json.dumps({**preparation, "files": files_info}, sort_keys=True)
+
+    manifest = directory / manifest_name
+    if reuse_temporal and manifest.is_file():
+        existing = list(directory.glob("streamlines-*.nc"))
+        if ({path.name for path in existing} == set(filenames.values())
+                and all(path.is_file() for path in existing)
+                and manifest.read_text(encoding="utf-8") == preparation_record(existing)):
+            print(f"Corrientes: reutilizando los {len(existing)} plazos preparados.", flush=True)
+            return
+    if reuse_temporal:
+        print("Corrientes: la preparación anterior no coincide con estos insumos o plazos. Se vuelve a calcular.", flush=True)
+
     area = tuple(area[key] for key in ("west", "south", "east", "north"))
     west, south, east, north = area
     with Dataset(netcdf_file) as source:
@@ -308,11 +344,16 @@ def prepare_streamlines(netcdf_file: Path, directory: Path, actor: dict, area: d
     candidates = (rows[i] for i in range(max(map(len, ranked))) for rows in ranked if i < len(rows))
     seeds = np.asarray([seed for _, seed in separated_seeds(candidates, settings)], dtype=float).reshape(-1, 3)
     print(f"Corrientes: banco persistente de {len(seeds)} semillas.", flush=True)
-    directory.mkdir()
+    preparing = directory.with_name("streamlines-preparing")
+    preparing.mkdir()
     source_indexes = {time: i for i, time in enumerate(source_times)}
     with Dataset(netcdf_file) as source:
         for valid_time in valid_times:
             field = read_wind_field(source, source_indexes[valid_time], valid_time, axes, indexes, terrain, actor)
             lines = trace(field, seeds, settings["display_steps"], settings, export=True)
-            write_streamlines(directory / f"streamlines-{valid_time:%Y%m%dT%H%M%SZ}.nc", lines, reference, valid_time)
+            write_streamlines(preparing / filenames[valid_time], lines, reference, valid_time)
             print(f"Corrientes: {valid_time:%Y-%m-%d %H:%M UTC}, {len(lines)} líneas seleccionadas.", flush=True)
+    (preparing / manifest_name).write_text(preparation_record(list(preparing.glob("streamlines-*.nc"))), encoding="utf-8")
+    if directory.is_dir():
+        shutil.rmtree(directory)
+    preparing.rename(directory)

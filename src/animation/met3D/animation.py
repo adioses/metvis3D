@@ -10,6 +10,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from time import perf_counter
 import traceback
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from netCDF4 import Dataset
 from PIL import Image
 import yaml
 
+from .contour_labels import annotate_surface_contours
 from .horizontal import select_section_levels
 from .native import resolve_area, volume_fields, write_scene
 from .netcdf import prepare_visualization_data, read_native_times, terrain_on_grid, write_forecast_window
@@ -256,10 +258,11 @@ def deliver_products(products: list[tuple[Path, Path]]) -> None:
             staged.replace(destination)
 
 
-def capture_scene(runtime, netcdf_file, scene, animation, metadata, valid_times, step_seconds, mode, diagnostics):
+def capture_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict, metadata: dict,
+                  valid_times: list[datetime], step_seconds: int, mode: str, diagnostics: list[str]) -> list[Path]:
     """Abre una sesión nativa o captura los plazos de la escena."""
-    actor_files = write_scene(runtime, netcdf_file, scene, animation, metadata, valid_times,
-                              step_seconds, mode != "open")
+    actor_files, camera, area, contour_labels = write_scene(
+        runtime, netcdf_file, scene, animation, metadata, valid_times, step_seconds, mode != "open")
     executable = shutil.which("Met3D")
     if executable is None:
         raise RuntimeError("Met.3D no está en el PATH del ambiente activo.")
@@ -284,16 +287,28 @@ def capture_scene(runtime, netcdf_file, scene, animation, metadata, valid_times,
             "--server-args=-screen 0 1920x1080x24 +extension GLX +render -noreset",
             *command,
         ]
-    print(f"Met.3D: {'apertura de la sesión' if mode == 'open' else 'captura de'} "
-          f"{valid_times[0]:%Y-%m-%d %H:%M UTC}.", flush=True)
+    action = "apertura de la sesión" if mode == "open" else f"captura de {len(valid_times)} fotograma(s)"
+    print(f"Met.3D: {action}, "
+          f"desde {valid_times[0]:%Y-%m-%d %H:%M UTC}.", flush=True)
+    started = perf_counter()
     run_command(command, diagnostics, environment)
     log = diagnostics[-1]
     if surface_colours.is_file() and re.search(r"\(ERROR\)[^\n]*surface_topography\.fx\.glsl", log):
         raise RuntimeError("Met.3D informó un error en el shader de topografía. Revise el diagnóstico.")
-    if metadata.get("streamlines_directory") is not None and mode != "open":
+    if mode == "open":
+        return []
+    if metadata.get("streamlines_directory") is not None:
+        loaded_times = set(re.findall(r"Reading trajectories[^\n]*VT=(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})", log))
         for valid_time in valid_times:
-            if not re.search(r"Reading trajectories[^\n]*VT=" + valid_time.strftime("%Y-%m-%dT%H:%M:%S"), log):
+            if valid_time.strftime("%Y-%m-%dT%H:%M:%S") not in loaded_times:
                 raise RuntimeError(f"Met.3D no cargó las corrientes de {valid_time:%Y-%m-%d %H:%M UTC}.")
+    frames = verify_frames(runtime / "frames", valid_times, animation["output"])
+    print(f"Met.3D: {len(frames)} fotogramas comprobados en {perf_counter() - started:.1f} s.", flush=True)
+    if contour_labels:
+        started = perf_counter()
+        annotate_surface_contours(frames, netcdf_file, camera, area, contour_labels)
+        print(f"Rótulos interiores de los contornos añadidos en {perf_counter() - started:.1f} s.", flush=True)
+    return frames
 
 
 def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
@@ -433,10 +448,12 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
                                                   terrain, terrain_file, terrain_area)
 
         if reuse_temporal:
-            # Validar el NetCDF antes de reemplazar los fotogramas y la sesión anteriores.
+            # Conservar los datos meteorológicos; la sesión y los fotogramas se regeneran.
             stage = "limpieza de los temporales anteriores"
             for temporary in runtime.iterdir():
-                if temporary == visualization_file:
+                if temporary == visualization_file or (
+                    streamline_actors and temporary.name == "streamlines" and not temporary.is_symlink()
+                ):
                     continue
                 if temporary.is_dir() and not temporary.is_symlink():
                     shutil.rmtree(temporary)
@@ -454,39 +471,18 @@ def run_animation(project_root: Path, config_file: Path, netcdf_file: Path, *,
                                   source_times.index(metadata["valid_times"][-1]))
 
         if streamline_actors:
-            stage = "cálculo de líneas de corriente instantáneas"
+            stage = "preparación de líneas de corriente instantáneas"
             directory = runtime / "streamlines"
+            started = perf_counter()
             prepare_streamlines(netcdf_file, directory, streamline_actors[0], terrain_area, terrain,
-                                source_times, valid_times, metadata["reference"])
+                                terrain_file, source_times, valid_times, metadata["reference"], reuse_temporal)
             metadata["streamlines_directory"] = directory
+            print(f"Corrientes: preparación terminada en {perf_counter() - started:.1f} s.", flush=True)
         stage = "captura de Met.3D"
-        labelled_contours = any(actor["type"] == "surface_contours" and actor.get("labels")
-                                for actor in animation["actors"])
-        # El actor de texto geográfico recibe los rótulos de un plazo. Las dos
-        # fuentes y el resto de la escena se cargan juntos para cada captura.
-        capture_individually = mode != "open" and labelled_contours and len(valid_times) > 1
-        if capture_individually:
-            frames_directory = runtime / "frames"
-            frames_directory.mkdir()
-            for index, valid_time in enumerate(valid_times):
-                capture = runtime / f"frame-{valid_time:%Y%m%dT%H%M%SZ}"
-                capture.mkdir()
-                frame_data = capture / "visualization.nc"
-                write_forecast_window(visualization_file, frame_data, index, index)
-                capture_scene(capture, frame_data, scene, animation, metadata, [valid_time],
-                              step_seconds, mode, diagnostics)
-                frame, = verify_frames(capture / "frames", [valid_time], output)
-                frame.replace(frames_directory / f"frame-FN{index:05d}-{valid_time:%Y-%m-%dT%H%M%SZ}.png")
-                if not keep_temporal:
-                    shutil.rmtree(capture)
-        else:
-            capture_scene(runtime, visualization_file, scene, animation, metadata, valid_times,
-                          step_seconds, mode, diagnostics)
+        frames = capture_scene(runtime, visualization_file, scene, animation, metadata, valid_times,
+                               step_seconds, mode, diagnostics)
 
         if mode != "open":
-            stage = "comprobación de fotogramas"
-            frames = verify_frames(runtime / "frames", valid_times, output)
-            print(f"Met.3D: {len(frames)} fotogramas comprobados.", flush=True)
             video_file = output_directory / video_name
             if mode == "frame":
                 stage = "entrega del fotograma"

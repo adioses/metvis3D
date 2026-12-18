@@ -8,10 +8,10 @@ header\TextActor\num_texts={{ actor.labels | length }}
 {% for label in actor.labels %}
 properties\Text%20{{ loop.index }}\text={{ label.text }}
 properties\Text%20{{ loop.index }}\Font=DejaVu Sans
-properties\Text%20{{ loop.index }}\font_size={{ actor.get('label_size', 14) }}
-properties\Text%20{{ loop.index }}\font_colour={{ actor.get('label_colour', [14, 33, 48, 255]) | qcolour }}
+properties\Text%20{{ loop.index }}\font_size={{ actor.label_size }}
+properties\Text%20{{ loop.index }}\font_colour={{ actor.label_colour | qcolour }}
 properties\Text%20{{ loop.index }}\bbox_enabled=true
-properties\Text%20{{ loop.index }}\bbox_colour={{ actor.get('label_background_colour', [160, 191, 207, 220]) | qcolour }}
+properties\Text%20{{ loop.index }}\bbox_colour={{ actor.label_background_colour | qcolour }}
 properties\Text%20{{ loop.index }}\coordinate_space=2
 properties\Text%20{{ loop.index }}\anchor=11
 properties\Text%20{{ loop.index }}\position={{ label.position }}

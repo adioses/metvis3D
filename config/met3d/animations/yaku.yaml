@@ -99,4 +99,4 @@ output:
   frames_per_second: 8
   video_codec: libx264
   pixel_format: yuv420p
-  thumbnail: false
+  thumbnail: true

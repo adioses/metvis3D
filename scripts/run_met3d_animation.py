@@ -21,7 +21,8 @@ def main() -> int:
     modes.add_argument("--render", action="store_true", help="genera el MP4 y la miniatura configurada")
     modes.add_argument("--frame-hour", type=float, metavar="HORAS", help="exporta un PNG de un plazo nativo")
     parser.add_argument("--keep-temporal", action="store_true", help="conserva los temporales tras el éxito")
-    parser.add_argument("--reuse-temporal", action="store_true", help="reutiliza sólo un NetCDF de visualización")
+    parser.add_argument("--reuse-temporal", action="store_true",
+                        help="reutiliza el NetCDF de visualización y las corrientes compatibles")
     args = parser.parse_args()
     mode = "open" if args.open else "render" if args.render else "frame"
     return run_animation(PROJECT_ROOT, args.config, args.netcdf, mode=mode, frame_hour=args.frame_hour,

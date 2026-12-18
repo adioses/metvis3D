@@ -8,10 +8,12 @@ import struct
 from uuid import uuid4
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from netCDF4 import Dataset
 import numpy as np
 import yaml
 
 from .colour_bands import assign_fill_limits, encode_met3d_rgb_colour, read_colour_bands
+from .contour_labels import contour_label_style, select_contour_labels
 
 
 NATIVE_DIRECTORY = Path(__file__).resolve().parent
@@ -340,50 +342,9 @@ def resolve_area(domain: str, scene: dict, metadata: dict) -> dict:
     return area
 
 
-def surface_contour_labels(netcdf_file: Path, actor: dict, area: dict, contour_levels: list[float]) -> list[dict]:
-    """Selecciona posiciones interiores sobre las isolíneas del fotograma."""
-    from contourpy import contour_generator
-    from netCDF4 import Dataset
-
-    with Dataset(netcdf_file) as source:
-        longitude = np.asarray(source["longitude"][:])
-        latitude = np.asarray(source["latitude"][:])
-        lon_order, lat_order = np.argsort(longitude), np.argsort(latitude)
-        values = source[actor["variable"]["field"]][0][np.ix_(lat_order, lon_order)]
-    contours = contour_generator(x=longitude[lon_order], y=latitude[lat_order], z=values, corner_mask=False)
-    west, south, east, north = (area[key] for key in ("west", "south", "east", "north"))
-    origin = np.array([west, south])
-    extent = np.array([east-west, north-south])
-    paths = []
-    for value in contour_levels:
-        for line in contours.lines(value):
-            if len(line) >= 12:
-                length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
-                closed = np.allclose(line[0], line[-1])
-                paths.append((closed, length, value, line))
-    labels = []
-    occupied = []
-    # Los contornos cerrados ayudan a localizar los centros de presión.
-    for _, _, value, line in sorted(paths, key=lambda row: row[:2], reverse=True):
-        for fraction in (.50, .33, .67, .20, .80):
-            point = line[round(fraction*(len(line)-1))]
-            position = (point-origin)/extent
-            if np.any(position < .065) or np.any(position > .935):
-                continue
-            if any(np.linalg.norm((position-other)/[.075, .085]) < 1 for other in occupied):
-                continue
-            coordinates = struct.pack(">I3f", 84, *point, actor["display_pressure_hpa"]-.1)
-            labels.append({"text": f"{value:g}", "position": f"@Variant({qt_bytes(coordinates)})"})
-            occupied.append(position)
-            break
-        if len(labels) >= actor.get("label_limit", 13):
-            break
-    return labels
-
-
 def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
                 metadata: dict, valid_times: list[datetime], step_seconds: int,
-                for_render: bool) -> list[Path]:
+                for_render: bool) -> tuple[list[Path], dict, dict, list[dict]]:
     """Genera cajas, actores, fuentes de datos y sesión a partir de los YAML."""
     templates = Environment(
         loader=FileSystemLoader(NATIVE_DIRECTORY), undefined=StrictUndefined,
@@ -425,6 +386,7 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
         "saved_views": f"@Variant({qt_bytes(struct.pack('>4I', 9, 1, 2, 0))})",
     }
     actor_files = []
+    contour_label_layers = []
     derived_inputs = {}
     surface_layers = []
     precipitation = (animation.get("data_preparation") or {}).get("precipitation")
@@ -497,12 +459,27 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
             levels = [minimum+i*step for i in range(count)]
             actor["line_levels"] = ", ".join(f"{level:.12g}" for level in levels)
             actor["variable"] = qt_actor_variable(metadata["surface_contour_fields"][actor["name"]], "surface")
-            if actor.get("labels") and len(valid_times) == 1:
-                labels = surface_contour_labels(netcdf_file, actor, area, levels)
-                if labels:
-                    native_actors.append(("surface_contour_labels", f"{index:02d}_contour_labels",
-                                          {**actor, "labels": labels}))
-            actor["edge_labels"] = actor.get("labels", False) and len(valid_times) > 1
+            actor["edge_labels"] = actor.get("labels", False) and len(valid_times) > 1 and not for_render
+            if actor.get("labels") and not actor["edge_labels"]:
+                style = contour_label_style(actor)
+                for key in ("label_colour", "label_background_colour"):
+                    qt_colour(style[key])
+                label_limit = actor.get("label_limit", 13)
+                label_pressure = actor["display_pressure_hpa"] - .1
+                field = actor["variable"]["field"]
+                if len(valid_times) > 1:
+                    contour_label_layers.append({**style, "field": field, "levels": levels,
+                                                 "label_pressure_hpa": label_pressure, "label_limit": label_limit})
+                else:
+                    with Dataset(netcdf_file) as source:
+                        labels = select_contour_labels(source["longitude"][:], source["latitude"][:],
+                                                       source[field][0], area, levels, label_limit)
+                    texts = [{"text": text,
+                              "position": f'@Variant({qt_bytes(struct.pack(">I3f", 84, lon, lat, label_pressure))})'}
+                             for text, lon, lat in labels]
+                    if texts:
+                        native_actors.append(("surface_contour_labels", f"{index:02d}_contour_labels",
+                                              {**actor, **style, "labels": texts}))
         elif actor_type == "precomputed_streamlines":
             colour = actor["vorticity_colourbar"]
             limit = colour["limit_1e5_s1"]
@@ -608,4 +585,4 @@ def write_scene(runtime: Path, netcdf_file: Path, scene: dict, animation: dict,
     if surface_layers:
         shader = templates.get_template("templates/surface_colours.glsl.j2")
         (runtime / "surface_colours.glsl").write_text(shader.render(layers=surface_layers), encoding="utf-8")
-    return actor_files
+    return actor_files, camera, area, contour_label_layers
