@@ -1,10 +1,11 @@
-# Recetas oficiales de Met.3D
+# Recetas de Met.3D
 
-Las siete recetas usan la escena [south_america](../../config/met3d/scenes/south_america.yaml),
-el lanzador común y entradas estandarizadas. Todas producen video H.264 con
-`libx264`, en 1920 × 1080, formato `yuv420p` y con miniatura JPG. Jet usa
-10 fps y las demás recetas usan 6 fps. Los parámetros completos de cada
-composición están en su YAML. [Guía de operación](../animations.md#met3d).
+Las recetas descritas aquí usan la escena `south_america`, el lanzador común
+y entradas estandarizadas. Producen video H.264 con `libx264`, en
+1920 × 1080, formato `yuv420p` y con miniatura JPG. Jet usa 10 fps, Yaku
+usa 8 fps y las demás usan 6 fps. Los parámetros completos de cada
+composición están en su YAML. [Escena Sudamérica](../../config/met3d/scenes/south_america.yaml) ·
+[Guía de operación](../animations.md#met3d).
 
 | Receta | Dominio y cámara | Plazos |
 | --- | --- | --- |
@@ -15,6 +16,7 @@ composición están en su YAML. [Guía de operación](../animations.md#met3d).
 | [Anticiclones](#anticiclones) | `intersection`, `fixed` | +0 a +120 h |
 | [Nubosidad](#nubosidad) | `scene`, `fixed` | +0 a +120 h |
 | [Nubosidad con contornos](#nubosidad-con-contornos) | `scene`, `fixed` | +0 a +120 h |
+| [Ciclón Yaku](#ciclón-yaku) | `intersection`, `fixed` ortográfica | Ventana configurable, +48 a +335 h en el YAML versionado |
 
 La compatibilidad se determina por los campos, las unidades y los niveles
 que requiere cada composición. Las opciones compartidas se describen en
@@ -127,6 +129,38 @@ umbrales seleccionados en `legend.tick_values`.
 
 Los cortes y la opacidad de la lluvia se ajustan en la paleta. Las muestras
 y sus rótulos se ajustan con `legend` dentro de `surface_filled_contours`.
+
+## Ciclón Yaku
+
+Yaku es una receta histórica de ejecución manual. Usa el mismo lanzador de
+Met.3D para animar distintos cortes del caso a partir de NetCDF compatibles.
+[Receta `yaku.yaml`](../../config/met3d/animations/yaku.yaml) ·
+[Ejecución y selección de la ventana](../animations.md#caso-histórico-ciclón-yaku).
+
+La composición usa `pressfc` para representar el relieve e isobaras oceánicas
+de `presmsl` de 980 a 1040 hPa, cada 2 hPa. Las líneas de corriente se calculan
+con el viento instantáneo de cada tiempo válido. La selección de semillas
+favorece el giro ciclónico y mantiene un banco común durante el caso. El color
+de las líneas representa la vorticidad relativa en unidades de 10⁻⁵ s⁻¹.
+
+| Campo de entrada | Unidades | Uso |
+| --- | --- | --- |
+| `pressfc` | `Pa` | Relieve mostrado y exclusión de niveles bajo superficie. |
+| `presmsl` | `Pa` o `hPa` | Presión reducida al nivel del mar. Las isobaras se trazan en hPa. |
+| `ugrdprs`, `vgrdprs` | `m/s` | Componentes horizontales del viento. |
+| `vvelprs` | `Pa/s` | Velocidad vertical en coordenadas de presión. |
+| `hgtprs` | `gpm` | Altura geopotencial para limitar el trazado respecto al terreno y en altura. |
+
+La malla horizontal debe ser regular dentro del dominio de trabajo y tener
+al menos dos puntos por eje. La coordenada `lev` debe incluir los niveles
+nativos de siembra configurados en `seed_pressure_levels_hpa`, de 1000 a
+600 hPa en el YAML versionado. Los tiempos deben estar en orden cronológico
+y tener paso uniforme dentro del corte. El caso de referencia usa ERA5 horario.
+
+`data_preparation.terrain_file` apunta al GeoTIFF ETOPO 2022 de 60 segundos
+de arco en `assets/dem/etopo/`. Es un recurso local que debe cubrir la malla
+del dominio. Se usa para la máscara de las isobaras oceánicas y para excluir
+las líneas de corriente que cruzan el terreno.
 
 [Guía de operación](../animations.md) · [Configuración](configuration.md) ·
 [Referencia de actores](actors.md)

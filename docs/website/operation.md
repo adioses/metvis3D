@@ -36,6 +36,13 @@ en Históricos, registre su fecha de referencia UTC en
 y la fecha o evento correspondientes. [Configuración del catálogo y los
 eventos](configuration.md) · [Salida de Met.3D](../animations.md#productos-y-entrega-a-la-web).
 
+Para publicar el video generado con `yaku.yaml`, agregue el identificador
+`yaku` al catálogo. El sitio lo agrupará bajo **Ciclón Yaku** si la referencia
+UTC del NetCDF es el 4 de marzo de 2023, la fecha asociada al evento. Esa
+referencia es independiente de los límites del corte y de la fecha del
+primer fotograma. [Configuración del catálogo](configuration.md#catálogo-de-animaciones) ·
+[Ejecución manual de Yaku](../animations.md#caso-histórico-ciclón-yaku).
+
 ## Configurar el arranque automático con cron
 
 Instale manualmente el [ambiente Conda y los módulos web](../website.md#instalar-y-arrancar)

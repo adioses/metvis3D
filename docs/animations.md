@@ -42,7 +42,7 @@ python scripts/run_met3d_animation.py \
 | `--netcdf` | Obligatoria. Ruta al NetCDF estandarizado. |
 | `--open` | Abre la escena para inspección interactiva y espera al cierre de Met.3D. |
 | `--render` | Captura un fotograma por tiempo válido seleccionado y genera el MP4. Genera el JPG si la receta habilita `output.thumbnail`. |
-| `--frame-hour HORAS` | Exporta el PNG de un plazo nativo de la selección, expresado como número de horas desde la referencia del NetCDF. El motor captura la secuencia desde el inicio de la ventana hasta el plazo solicitado. |
+| `--frame-hour HORAS` | Exporta el PNG de un plazo nativo de la selección, expresado como número de horas desde la referencia del NetCDF. Con `surface_contours` o `precomputed_streamlines` se captura solo ese plazo. En las demás recetas, la captura empieza al inicio de la ventana. |
 | `--keep-temporal` | Opcional. Conserva los archivos de trabajo después de una ejecución exitosa. Valor predeterminado `false`. |
 | `--reuse-temporal` | Opcional. Reutiliza el `visualization.nc` compatible de la misma identidad. Valor predeterminado `false`. |
 | `-h`, `--help` | Muestra las opciones del lanzador. |
@@ -51,6 +51,45 @@ Elija exactamente un modo entre `--open`, `--render` y `--frame-hour`. En
 ausencia de `timeline`, el modo `--render` incluye todos los tiempos nativos
 del archivo. Cuando la receta declara una ventana, el lanzador trabaja con los
 plazos comprendidos en ella. [Selección temporal y encuadre](met3D/configuration.md).
+
+### Caso histórico Ciclón Yaku
+
+Ejecute Yaku manualmente con `run_met3d_animation.py`. Use un NetCDF
+estandarizado que incluya los campos y niveles de la receta y apunte
+`data_preparation.terrain_file` al DEM del caso. [Insumos y composición](met3D/recipes.md#ciclón-yaku).
+
+Para seleccionar un corte, reste `forecast_date` a cada extremo en UTC y use
+las horas resultantes en `timeline.min_forecast_hours` y
+`timeline.max_forecast_hours`. Los dos límites son inclusivos. Por ejemplo,
+con un NetCDF horario cuya referencia es el **4 de marzo de 2023 a las 00 UTC**,
+el YAML versionado selecciona del **6 de marzo a las 00 UTC** al **17 de marzo
+a las 23 UTC** (`+48` a `+335 h`). Para ver del **10 de marzo a las 00 UTC** al
+**13 de marzo a las 23 UTC** con el mismo archivo, use `+144` a `+239 h`.
+
+`selection.priority_forecast_hour` pertenece al actor `precomputed_streamlines`
+y también se mide desde `forecast_date`. La selección de semillas usa ese
+plazo, otros tiempos del archivo espaciados por `anchor_interval_hours` y el
+último tiempo del archivo. El plazo prioritario debe existir en el NetCDF
+de entrada y puede quedar fuera del corte. Al cambiar el archivo, compruebe
+los límites de `timeline` y el plazo prioritario con la nueva referencia.
+
+Antes de comparar dos cortes de la misma referencia, use un `output.directory`
+distinto para cada uno. El nombre se basa en la referencia del NetCDF y un
+render posterior en el mismo destino reemplaza el MP4 y el JPG del corte anterior.
+
+Con el entorno activo, compruebe el plazo `+180 h` con el NetCDF del ejemplo.
+Se exporta un solo fotograma, correspondiente al 11 de marzo a las 12 UTC.
+
+```sh
+python scripts/run_met3d_animation.py \
+  --config config/met3d/animations/yaku.yaml \
+  --netcdf data/standardized/ecmwf-era5_20230304_00Z.nc \
+  --frame-hour 180
+```
+
+Use `--render` en lugar de `--frame-hour 180` para generar el MP4 y el JPG de
+todo el corte seleccionado. La receta apunta a `website/video/historical/`.
+[Publicación manual en Históricos](website/operation.md#entregar-y-retirar-videos).
 
 ### Automatización de Met.3D
 
@@ -120,6 +159,13 @@ la de Jet, carece de un `visualization.nc` reutilizable. La
 [referencia de configuración](met3D/configuration.md#preparación-de-datos)
 describe qué se compara.
 
+Yaku también genera un NetCDF de líneas de corriente por tiempo válido en
+`streamlines/`. Si `visualization.nc` es compatible, `--reuse-temporal`
+reutiliza las líneas cuando coinciden los insumos, los parámetros de cálculo
+y todos los plazos solicitados. El lanzador recalcula las líneas si esa
+preparación falta o difiere. Al cambiar el corte, ejecute sin
+`--reuse-temporal` para generar el `visualization.nc` de la nueva selección.
+
 Tras una ejecución exitosa, el lanzador retira la carpeta de trabajo salvo
 que se indique `--keep-temporal`. Si falla, conserva los temporales generados
 para diagnóstico. Escribe un `*.error.log` en el destino configurado cuando
@@ -169,4 +215,4 @@ nombre base. [Configuración del sitio](../website/config/website.yaml).
 
 - [Configuración de escena, animación y preparación](met3D/configuration.md)
 - [Tipos de actor, capas y opciones](met3D/actors.md)
-- [Recetas oficiales](met3D/recipes.md)
+- [Recetas de Met.3D](met3D/recipes.md)

@@ -5,7 +5,8 @@ domain: intersection
 appearance:
   background_colour: [6, 14, 25, 255]
 
-# Del 10 al 13 de marzo de 2023, en las horas nativas de ERA5.
+# Ventana de tiempos nativos, con límites inclusivos en horas desde forecast_date.
+# Ajustar los límites para seleccionar el tramo que se quiere animar.
 timeline:
   min_forecast_hours: 48
   max_forecast_hours: 335
