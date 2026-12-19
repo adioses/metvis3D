@@ -67,12 +67,9 @@ proyecto.
 python scripts/automatization_met3D_batch.py
 ```
 
-Para ejecutarlo cada 15 minutos, agregue una línea como la siguiente con
-`crontab -e`. Sustituya las rutas y el intervalo por los de su instalación.
-
-```cron
-*/15 * * * * /ruta/a/conda run --no-capture-output -n metvis3d python /ruta/a/metvis3D/scripts/automatization_met3D_batch.py
-```
+En el servidor, el instalador de cron programa el lote todos los días a las
+10:00 y 12:30, según la zona horaria de cron. El mismo comando registra el
+arranque automático de la web. [Instalación de las tareas](docs/website/operation.md#configurar-el-arranque-automático-con-cron).
 
 ### ParaView
 
@@ -102,7 +99,7 @@ python website/scripts/run_website.py
 Abra `http://127.0.0.1:8050/` en el equipo que ejecuta el sitio.
 [Guía del sitio](docs/website.md) ·
 [Catálogo y eventos históricos](docs/website/configuration.md) ·
-[Operación y arranque con cron](docs/website/operation.md).
+[Operación y tareas de cron](docs/website/operation.md).
 
 ## Organización del repositorio
 

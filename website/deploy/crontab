@@ -1,2 +1,8 @@
-# Visualizaciones 3D. Entrada de arranque generada por prepare_crontab.py.
-@reboot (cd ${project_directory} && exec ${python_executable} website/scripts/run_website.py${configuration_argument}) >> ${log_file} 2>&1 # metvis3d-web
+# BEGIN metvis3d
+METVIS3D_PROJECT=${project_directory}
+METVIS3D_ENVS=${environments_directory}
+
+@reboot "$$METVIS3D_PROJECT/scripts/run_cron.sh" web${configuration_argument}
+0 10 * * * "$$METVIS3D_PROJECT/scripts/run_cron.sh" met3d
+30 12 * * * "$$METVIS3D_PROJECT/scripts/run_cron.sh" met3d
+# END metvis3d

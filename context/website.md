@@ -59,9 +59,9 @@ web. Un flujo externo se encarga de incorporar, reemplazar y retirar archivos.
 
 El sitio se ejecuta con Flask y Gunicorn en el ambiente `metvis3d-web`, que
 incluye FFprobe. El arranque de desarrollo es manual. En producción,
-`prepare_crontab.py --install` registra la entrada `@reboot` de la cuenta
-elegida y conserva las demás tareas. Los registros van a `website/logs/`.
-El arranque usa el mismo lanzador y admite colecciones vacías. La generación
-de videos y miniaturas y la gestión de los archivos de las colecciones
-corresponden al flujo externo.
-[Guía del sitio](../docs/website.md).
+`prepare_crontab.py` instala el bloque de cron de la cuenta elegida. El bloque
+incluye el arranque web con `@reboot` y las tareas del lote Met.3D. Los
+registros web van a `website/logs/`. El arranque admite colecciones vacías.
+La generación de videos y miniaturas y la gestión de los archivos de las
+colecciones corresponden al flujo externo.
+[Operación de las tareas de cron](../docs/website/operation.md#configurar-el-arranque-automático-con-cron).

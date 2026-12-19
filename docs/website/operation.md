@@ -45,11 +45,12 @@ primer fotograma. [Configuración del catálogo](configuration.md#catálogo-de-a
 
 ## Configurar el arranque automático con cron
 
-Instale manualmente el [ambiente Conda y los módulos web](../website.md#instalar-y-arrancar)
-en cada máquina Linux. Compruebe que cron está habilitado al arrancar el
-equipo. Use la cuenta que instalará la entrada y ejecutará la web. La misma
-cuenta debe poder leer el proyecto, el YAML y la raíz de videos, y escribir
-en el directorio de registros.
+Instale `metvis3d-web` y los [módulos web](../website.md#instalar-y-arrancar),
+además de `metvis3d` y los [requisitos de render](../animations.md#requisitos-de-entrada-y-entorno).
+Ambos ambientes deben estar en el mismo directorio de ambientes Conda.
+Compruebe que cron está habilitado al arrancar el equipo. Desde la cuenta que
+ejecutará las tareas, compruebe que puede leer el proyecto, las configuraciones
+y los NetCDF, y escribir en `.runtime/`, los destinos de video y los registros.
 
 Con `metvis3d-web` activo, pruebe el arranque desde la raíz del repositorio.
 Termine la prueba con **Ctrl+C**.
@@ -58,31 +59,33 @@ Termine la prueba con **Ctrl+C**.
 python website/scripts/run_website.py
 ```
 
-Con el ambiente todavía activo, instale la entrada a partir de la [plantilla
-versionada](../../website/deploy/crontab) con la misma cuenta que ejecutará
-la web.
-
-```bash
-python website/scripts/prepare_crontab.py --install
-crontab -l
-```
-
-El [preparador](../../website/scripts/prepare_crontab.py) obtiene las rutas del
-clon y del ambiente Conda activo. Con `--install` añade o actualiza la
-entrada `@reboot` de la web y conserva las demás tareas de la cuenta. Repita
-la instalación si cambia la ubicación del repositorio o del ambiente. El
-lanzador carga por defecto `website/config/website.yaml`. Para otra
-configuración, pase `--config` al preparador con una ruta absoluta o
-relativa a `website/`.
-
-El instalador crea `website/logs/`. La salida de arranque, acceso y error se
-añade a `website/logs/metvis3d-web.log`. Para revisar la entrada antes de
-instalarla, ejecute el preparador sin `--install`; la imprime en la terminal.
-Si elige copiarla con `crontab -e`, cree antes el directorio `website/logs/`.
+Con `metvis3d-web` activo, ejecute una vez el instalador desde la raíz del
+repositorio y revise el crontab de la cuenta.
 
 ```bash
 python website/scripts/prepare_crontab.py
+crontab -l
 ```
+
+El instalador registra la raíz del proyecto en `METVIS3D_PROJECT` y el
+directorio común de los ambientes en `METVIS3D_ENVS`. El bloque `metvis3d`
+incluye la entrada `@reboot` de la web y dos ejecuciones diarias del lote a
+las **10:00 y 12:30**, según la zona horaria de cron. El lanzador llama
+directamente al Python de cada ambiente y añade el directorio `bin` de
+`metvis3d` al `PATH` del lote.
+[Plantilla de cron](../../website/deploy/crontab) · [Lanzador de tareas](../../scripts/run_cron.sh).
+
+Repita la instalación si cambia la ubicación del proyecto o de los ambientes.
+El instalador actualiza el bloque, migra la entrada web anterior del proyecto
+y conserva las demás tareas. Si había agregado entradas del lote a mano, retire
+esas entradas con `crontab -e` para evitar disparos dobles. La web carga
+`website/config/website.yaml` por defecto. Para usar otra configuración, pase
+`--config` al instalador con una ruta absoluta o relativa a `website/`.
+
+El instalador crea `website/logs/` y `outputs/met3d/`. El lanzador añade la
+salida web a `website/logs/metvis3d-web.log` y la salida del lote a
+`outputs/met3d/batch-cron.log`. El lote registra sus fallos por separado en
+`outputs/met3d/batch-errors.log`.
 
 Al arrancar el equipo, cron lanza Gunicorn una vez. Gunicorn repone los
 procesos que atienden solicitudes mientras el proceso principal siga
@@ -90,8 +93,9 @@ activo. Si el proceso principal termina, el arranque siguiente será manual
 o en el próximo reinicio. La web puede arrancar con las colecciones vacías.
 
 Después de un reinicio coordinado, compruebe la apertura del sitio desde la
-red prevista y revise el registro con `tail -n 50 website/logs/metvis3d-web.log`
-desde la raíz del repositorio.
+red prevista y revise `website/logs/metvis3d-web.log`. Tras la primera ejecución
+programada del lote, compruebe que aparece el producto si había una corrida
+pendiente y consulte los registros del lote si falla.
 
 ## Catálogo y archivos por HTTP
 

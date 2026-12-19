@@ -98,7 +98,11 @@ corridas por `forecast_date` en UTC. Recorre las referencias de la más antigua
 a la más reciente y aplica las recetas en el orden de `animations`. Cada
 trabajo usa el lanzador común con `--render` y el destino de la receta. Si el
 MP4 ya existe, el lote omite su render. Un bloqueo en `.runtime/` permite una
-sola ejecución del lote a la vez. [Comando manual y ejemplo de crontab](../README.md#automatización-de-met3d).
+sola ejecución del lote a la vez. [Comando manual](../README.md#automatización-de-met3d).
+
+Para programar el lote en el servidor, instale el bloque de cron del proyecto.
+La salida de las ejecuciones programadas se añade a
+`outputs/met3d/batch-cron.log`. [Instalación de las tareas de cron](website/operation.md#configurar-el-arranque-automático-con-cron).
 
 El [archivo de configuración del lote](../config/met3d/automation.yaml) es el
 predeterminado. Use `--config` para indicar otro YAML. Las rutas que contiene
