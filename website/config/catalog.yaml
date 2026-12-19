@@ -1,41 +1,68 @@
 animations:
   dana:
-    title: DANA
-    short_description: Depresiones Aisladas en Niveles Altos
-    description: Muestra la estructura en altura asociada a depresiones aisladas en niveles altos (DANA). La superficie violeta marca el valor de −4 PVU de vorticidad potencial entre 500 y 250 hPa. En el corte cercano a 350 hPa, los tonos van del violeta oscuro al lila claro. Las barbas azules indican el viento y las líneas negras muestran la altura geopotencial.
+    title: Vorticidad potencial - isosuperficie
+    short_description: Sección entre 500 y 250 hPa, corte horizontal a 350 hPa.
+    description: >-
+      La superficie violeta une los puntos donde la vorticidad potencial baroclínica alcanza -4 PVU entre 500 y 250 hPa.
+      El corte horizontal usa el nivel de presión del modelo más cercano a 350 hPa. En ese corte, los tonos violetas
+      representan la vorticidad potencial, las barbas azules indican el viento y las líneas negras muestran la altura geopotencial.
     order: 1
   dana_dvr:
-    title: DANA volumétrica
-    short_description: Depresiones Aisladas en Niveles Altos
-    description: Muestra cómo se extienden en el espacio las regiones con vorticidad potencial de −2 PVU o menos entre 500 y 250 hPa. El volumen y el corte cercano a 350 hPa comparten una escala de violeta oscuro a lila claro. El corte incluye barbas azules de viento y líneas negras de altura geopotencial para examinar la circulación en altura.
+    title: Vorticidad potencial
+    short_description: Sección entre 500 y 250 hPa, corte horizontal a 350 hPa.
+    description: >-
+      Muestra el volumen donde la vorticidad potencial baroclínica es de -2 PVU o menor entre 500 y 250 hPa.
+      El volumen y el corte horizontal comparten una escala que va del violeta oscuro al lila claro.
+      El corte usa el nivel de presión del modelo más cercano a 350 hPa y muestra el viento con barbas azules
+      y la altura geopotencial con líneas negras.
     order: 2
   friaje:
-    title: Friaje
-    short_description: Ingreso de aire frío
-    description: Muestra la evolución de las masas de aire en niveles bajos, entre 1000 y 700 hPa, para estudiar ingresos de aire frío. La temperatura potencial equivalente, calculada a partir de la temperatura y la humedad específica, se representa por debajo de 320 K con una escala de azul oscuro a amarillo claro (250–320 K). Los tonos amarillos y rojizos destacan zonas con humedad relativa superior al 70 %, en una escala de 70 a 100 %
+    title: Masas de aire
+    short_description: TPE y humedad relativa entre 1000 y 700 hPa.
+    description: >-
+      Combina dos campos en un volumen entre 1000 y 700 hPa. La temperatura potencial equivalente (TPE) se calcula
+      a partir de la temperatura y la humedad específica. Se muestran sus valores inferiores a 320 K en una escala
+      de azul oscuro a amarillo claro (250 - 320 K). Los tonos amarillos y rojizos muestran valores de humedad relativa
+      superiores al 70 %, en una escala de 70 a 100 %.
     order: 3
   jet:
-    title: Corriente en chorro
-    short_description: Jet en niveles altos
-    description: Muestra la forma y la evolución de las corrientes de viento intenso en altura. La superficie naranja une los puntos donde la rapidez del viento horizontal alcanza exactamente 50 m/s, entre 500 y 100 hPa.
+    title: Viento en altura - isosuperficie
+    short_description: Superficie de rapidez horizontal de 50 m/s entre 500 y 100 hPa.
+    description: >-
+      La superficie naranja une los puntos donde la rapidez del viento horizontal es de 50 m/s entre 500 y 100 hPa.
+      La animación muestra cómo cambia la forma de esa superficie a lo largo del tiempo.
     order: 4
   jet_dvr:
-    title: Corriente en chorro
-    short_description: Jet en niveles altos
-    description: Muestra el volumen ocupado por los vientos horizontales de más de 40 m/s entre 500 y 100 hPa. La escala de velocidad va de 40 a 70 m/s, del azul al rojo pasando por el verde y el amarillo
+    title: Viento en altura 
+    short_description: Velocidad de viento entre 500 y 100 hPa.
+    description: >-
+      Muestra el volumen donde la rapidez del viento horizontal supera los 40 m/s entre 500 y 100 hPa.
+      La escala de color abarca de 40 a 70 m/s y va del azul al rojo, pasando por el verde y el amarillo.
     order: 5
   anticyclones:
-    title: Anticiclones
-    short_description: Sistemas de alta presión
-    description: Muestra la evolución de los sistemas de alta presión y del viento en niveles bajos sobre Sudamérica y los océanos vecinos. Las líneas negras unen puntos de igual presión reducida al nivel del mar. Las bandas azules indican presiones inferiores a 1002 hPa, el intervalo de 1002 a menos de 1020 hPa queda transparente y los tonos del amarillo al rojo destacan las presiones desde 1020 hPa. Las barbas azules indican la dirección y la rapidez del viento a 925 hPa
+    title: Presión y vientos 
+    short_description: Presión reducida al nivel del mar y viento a 925 hPa.
+    description: >-
+      Muestra la presión reducida al nivel del mar y el viento a 925 hPa sobre Sudamérica y los océanos vecinos.
+      Las líneas negras unen puntos de igual presión. Las bandas azules indican valores inferiores a 1002 hPa
+      y los tonos de amarillo a rojo indican valores desde 1020 hPa. El relleno es transparente entre 1002 hPa
+      y menos de 1020 hPa. Las barbas azules indican la dirección y la rapidez del viento.
     order: 6
   clouds:
-    title: Nubosidad
-    short_description: Campos asociados a precipitación
-    description: Combina la cobertura nubosa en tres dimensiones con la precipitación acumulada hasta el final del pronostico. Entre 1000 y 100 hPa, el gris claro se vuelve más opaco a medida que aumenta la cobertura nubosa, en una escala de 20 a 100 %. Sobre el terreno, la precipitación se muestra en una escala continua de azul a rojo, de 10 a 200 mm de lámina de agua. Las barbas azules indican el viento a 925 hPa.
+    title: Nubosidad y precipitación - escala continua
+    short_description: Nubosidad 3D y precipitación acumulada en una escala de color continua.
+    description: >-
+      Muestra la cobertura nubosa entre 1000 y 100 hPa y la precipitación acumulada desde el inicio de la corrida
+      hasta el tiempo válido de cada fotograma. El gris claro se hace más opaco a medida que aumenta la cobertura,
+      en una escala de 20 a 100 %. Sobre el terreno, una escala continua de azul a rojo muestra la precipitación
+      de 10 a 200 mm de lámina de agua. Las barbas azules indican el viento a 925 hPa.
     order: 7
   clouds_contours:
     title: Nubosidad y precipitación
-    short_description: Nubosidad y precipitación
-    description: Muestra la cobertura nubosa entre 1000 y 100 hPa en gris claro, con mayor opacidad a medida que aumenta la cobertura del 20 al 100 %. Las bandas de color sobre el terreno indican intervalos de precipitación acumulada en milímetros y las barbas azules muestran el viento a 925 hPa.
+    short_description: Nubosidad 3D y precipitación acumulada.
+    description: >-
+      Muestra la cobertura nubosa entre 1000 y 100 hPa en gris claro, con mayor opacidad a medida que aumenta
+      la cobertura de 20 a 100 %. Sobre el terreno, las bandas de color indican intervalos en milímetros de la
+      precipitación acumulada desde el inicio de la corrida hasta el tiempo válido de cada fotograma.
+      Las barbas azules indican el viento a 925 hPa.
     order: 8
