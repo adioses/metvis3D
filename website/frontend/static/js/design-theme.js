@@ -1,4 +1,4 @@
-// Las propuestas parten del tema claro y respetan una preferencia ya elegida.
+// Ambos diseños parten del tema claro y comparten la preferencia elegida.
 const savedDesignTheme = localStorage.getItem("metvis3d-theme");
 document.documentElement.dataset.theme = savedDesignTheme === "dark" ? "dark" : "light";
 const designThemeButton = document.querySelector("#theme-toggle");

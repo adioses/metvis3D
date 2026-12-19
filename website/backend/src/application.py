@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from flask import Blueprint, Flask, abort, jsonify, render_template, request, send_file, url_for
+from flask import Blueprint, Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.exceptions import HTTPException
 
 from catalog import (WEBSITE_ROOT, collection_directory, collection_file, parse_video_name,
@@ -25,16 +25,14 @@ def create_app(config_path=None):
 
     @routes.get("/")
     def index():
-        return render_template("index.html", settings=settings)
-
-    @routes.get("/disenos/")
-    def design_review():
-        return render_template("design_review.html", settings=settings, design="review")
-
-    @routes.get("/disenos/editorial")
-    def editorial_design():
         return render_template("design_viewer.html", settings=settings, design="editorial",
                                editorial_filters=settings["editorial_filters"])
+
+    @routes.get("/disenos/")
+    @routes.get("/disenos/editorial")
+    def redirect_to_index():
+        # Los enlaces anteriores al Editorial pueden identificar un video.
+        return redirect(url_for("website.index", video=request.args.get("video")))
 
     @routes.get("/disenos/panoramico")
     def panoramic_design():

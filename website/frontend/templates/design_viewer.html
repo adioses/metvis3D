@@ -4,7 +4,6 @@
   <script id="website-settings" type="application/json">{{ {'catalog_url': url_for('website.videos'), 'playback': settings.playback}|tojson }}</script>
   <script type="module" src="{{ url_for('static', filename='js/design-viewer.js') }}"></script>
 {% endblock %}
-{% block collections %}<nav id="collections" class="collections" aria-label="Colecciones"></nav>{% endblock %}
 {% block content %}
   <section class="viewer-intro" aria-label="Explorar la biblioteca">
     {% if design == 'editorial' %}
